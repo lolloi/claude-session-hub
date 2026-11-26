@@ -120,6 +120,32 @@ async function openNote(s) {
   }
 }
 
+function renderCommits(commits, sessions) {
+  const table = document.getElementById("commits-today");
+  const note = document.getElementById("commits-note");
+  if (!commits || !commits.ready) {
+    table.replaceChildren();
+    note.textContent = "Reading git history…";
+    return;
+  }
+  const names = Object.fromEntries(sessions.map((s) => [s.id, s.title]));
+  const rows = Object.entries(commits.today).sort((a, b) => b[1] - a[1]);
+  const total = rows.reduce((a, r) => a + r[1], 0) + (commits.unmatched_today || 0);
+  const branch = commits.repos.length === 1 ? commits.repos[0].branch : "main";
+  document.getElementById("commits-title").textContent = "On " + branch + " today · " + total + (total === 1 ? " commit" : " commits");
+  table.replaceChildren(...rows.map(([sid, n]) => {
+    const tr = el("tr");
+    tr.append(el("td", "", names[sid] || "archived session"), el("td", "", String(n)));
+    return tr;
+  }));
+  const bits = [];
+  if (commits.unmatched_today) bits.push(commits.unmatched_today + " not made by a session (or made outside its worktree).");
+  if (commits.repos.length > 1) bits.push("Repositories: " + commits.repos.map((r) => r.path.split("/").pop()).join(", ") + ".");
+  if (!rows.length && !commits.unmatched_today) bits.push("No commits on " + branch + " yet today.");
+  bits.push("Merge commits are not counted.");
+  note.textContent = bits.join(" ");
+}
+
 function shortPath(p) {
   return (p || "").replace(/^\/(Users|home)\/[^/]+/, "~");
 }
@@ -163,6 +189,20 @@ function renderCards(sessions) {
                  el("span", "txt", s.note.preview || s.note.title));
         n.addEventListener("click", () => openNote(s));
         c.append(n);
+      }
+      if (s.commits && (s.commits.week || s.commits.today)) {
+        const box = el("div", "commits");
+        const head = el("span", "head");
+        head.append(el("b", "", String(s.commits.today)), document.createTextNode(" on " + (((s.commits.recent || [])[0] || {}).branch || "main") + " today · "),
+                    el("b", "", String(s.commits.week)), document.createTextNode(" last 7 days"));
+        box.append(head);
+        for (const cm of (s.commits.recent || []).slice(0, 2)) {
+          const row = el("div", "commit");
+          row.title = cm.subject + " (" + when(cm.time) + ")";
+          row.append(el("code", "", cm.hash), el("span", "", cm.subject));
+          box.append(row);
+        }
+        c.append(box);
       }
       for (const job of s.background || []) {
         c.append(el("div", "job", `Still running: ${job.what} · ${ago(job.since)} — not finished yet`));
@@ -213,6 +253,7 @@ async function refresh() {
     renderAlert(sessions);
     renderCards(sessions);
     renderUsage(data.usage);
+    renderCommits(data.commits, sessions);
     notifyNew(sessions);
     const waiting = sessions.filter((s) => s.state === "waiting").length;
     document.title = waiting ? `(${waiting}) Claude Session Hub` : "Claude Session Hub";

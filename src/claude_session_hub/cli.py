@@ -26,8 +26,11 @@ def main(argv=None) -> int:
     if args.json:
         from .usage import UsageIndex
 
+        from .usage import refresh_commits
+
         index = UsageIndex()
         index.refresh()
+        refresh_commits(index)
         json.dump(sessions.snapshot(args.archived, index), sys.stdout, ensure_ascii=False, indent=2)
         print()
         return 0

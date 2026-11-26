@@ -12,6 +12,7 @@ thread and only re-reads files that changed.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from collections import defaultdict
@@ -23,6 +24,7 @@ from . import sessions as S
 from .notes import refs_from_tool_use
 
 KINDS = ("input", "output", "cache_read", "cache_write")
+GIT_COMMIT = re.compile(r"\bgit\b[^\n|;&]*?\scommit\b")
 USAGE_KEYS = {
     "input": "input_tokens",
     "output": "output_tokens",
@@ -42,14 +44,25 @@ def owner_of(path: Path, root: Path) -> str:
 
 def scan_file(path: Path) -> dict:
     """Answers in one transcript: {"msgs": [(id, unix_ts, model, (in,out,cr,cw))], "title", "cost", "cwd"}."""
-    msgs, seen, note_refs = [], set(), []
+    msgs, seen, note_refs, commit_calls = [], set(), [], []
     title, cost, cwd = "", None, ""
     try:
         fh = path.open("r", encoding="utf-8", errors="replace")
     except OSError:
-        return {"msgs": msgs, "title": title, "cost": cost, "cwd": cwd, "note_refs": note_refs}
+        return {"msgs": msgs, "title": title, "cost": cost, "cwd": cwd, "note_refs": note_refs,
+                "commit_calls": commit_calls}
     with fh:
         for line in fh:
+            if '"tool_use"' in line and "git" in line and " commit" in line and '"Bash"' in line:
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    d = {}
+                if d.get("type") == "assistant" and not d.get("isSidechain"):
+                    for c in (d.get("message") or {}).get("content") or []:
+                        if (isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "Bash"
+                                and GIT_COMMIT.search(str((c.get("input") or {}).get("command", "")))):
+                            commit_calls.append((S._iso_to_unix(d.get("timestamp", "")), d.get("cwd", "")))
             if '"tool_use"' in line and '.md' in line:
                 try:
                     d = json.loads(line)
@@ -85,7 +98,8 @@ def scan_file(path: Path) -> dict:
                     title = d.get("customTitle") or title
                 elif d.get("type") == "cost-state":
                     cost = d.get("totalCostUSD", cost)
-    return {"msgs": msgs, "title": title, "cost": cost, "cwd": cwd, "note_refs": note_refs}
+    return {"msgs": msgs, "title": title, "cost": cost, "cwd": cwd, "note_refs": note_refs,
+            "commit_calls": commit_calls}
 
 
 def day_of(ts: float) -> str:
@@ -102,6 +116,7 @@ class UsageIndex:
         self.lock = threading.Lock()
         self.ready = False
         self.last_scan = 0.0
+        self.commits: dict = {}
 
     def refresh(self) -> None:
         if not self.root.is_dir():
@@ -136,6 +151,7 @@ class UsageIndex:
         per_day: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
         names: Dict[str, str] = {}
         note_refs: Dict[str, list] = defaultdict(list)
+        commit_calls: Dict[str, list] = defaultdict(list)
         seen = set()
         # Oldest files first, so a copied answer is counted where it was written.
         for key, (_, scan) in sorted(files.items(), key=lambda kv: kv[1][0][0]):
@@ -150,6 +166,7 @@ class UsageIndex:
                                                "api_value": 0.0, "last": 0.0})
             if path.parent.name != "subagents":
                 note_refs[sid].extend(scan.get("note_refs", []))
+                commit_calls[sid].extend(scan.get("commit_calls", []))
             if scan["cost"] and path.parent.name != "subagents":
                 agg["api_value"] += float(scan["cost"])
             for mid, ts, _model, toks in scan["msgs"]:
@@ -172,7 +189,7 @@ class UsageIndex:
             d = day_of(self.clock() - i * 86400)
             day_list.append({"day": d, "by_session": dict(per_day.get(d, {}))})
         return {"ready": self.ready, "per_session": per_session, "days": day_list, "names": names,
-                "scanned_at": self.last_scan, "note_refs": dict(note_refs)}
+                "scanned_at": self.last_scan, "note_refs": dict(note_refs), "commit_calls": dict(commit_calls)}
 
 
 class Scanner(threading.Thread):
@@ -187,6 +204,18 @@ class Scanner(threading.Thread):
         while True:
             try:
                 self.index.refresh()
+                refresh_commits(self.index)
             except Exception:  # never let a bad file stop the page
                 pass
             time.sleep(self.every)
+
+
+def refresh_commits(index: "UsageIndex") -> dict:
+    """Recount which session landed which commit on main (runs after a token scan)."""
+    from .commits import CommitIndex
+
+    everything = S.load_desktop_sessions(include_archived=True)
+    owners = {cli: s.id for s in everything for cli in s.cli_session_ids if cli}
+    calls = index.totals(owners)["commit_calls"]
+    index.commits = CommitIndex(index.clock).refresh(everything, calls)
+    return index.commits

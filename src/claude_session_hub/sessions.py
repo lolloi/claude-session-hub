@@ -409,10 +409,17 @@ def snapshot(include_archived: bool = False, usage_index=None) -> dict:
             d["tokens"] = totals["per_session"].get(d["id"], {})
             note = finder.pick(totals["note_refs"].get(d["id"], []))
             d["note"] = preview(note) if note else None
+            d["commits"] = (usage_index.commits.get("per_session") or {}).get(d["id"], {})
         out["usage"] = {
             "ready": totals["ready"],
             "scanned_at": totals["scanned_at"],
             "days": totals["days"],
             "names": names,
+        }
+        out["commits"] = {
+            "ready": bool(usage_index.commits),
+            "today": usage_index.commits.get("today", {}),
+            "unmatched_today": usage_index.commits.get("unmatched_today", 0),
+            "repos": usage_index.commits.get("repos", []),
         }
     return out

@@ -31,6 +31,7 @@ Options: `--port 4777`, `--no-open`, `--archived`, `--json` (print one snapshot 
 | Claude desktop app, Code sessions | `~/Library/Application Support/Claude/claude-code-sessions/` | title, model, folder, branch, summary of the last turn, "needs you" |
 | Claude Code transcripts, end of each file | `~/.claude/projects/*/*.jsonl` (last 1 MB) | is a turn still running, is a question waiting for you, background jobs |
 | Claude Code transcripts, whole files | `~/.claude/projects/**/*.jsonl` (re-read only when they change) | tokens per session and per day |
+| Git history of each session's repository | reflogs of its worktrees and `git log <main branch>` (read-only git commands) | commits each session landed on the main branch |
 | Shared notes of Code sessions | `~/Library/Application Support/Claude/side-session-notes/` | each session's handoff note |
 
 **Handoff notes.** A session's note is the note-like Markdown file it wrote most often: any `.md`
@@ -57,5 +58,10 @@ If something looks wrong, please open an issue.
 
 ## Status
 
-Early. Coming next:
-commits each session landed on `main`, plan limits.
+**Commits.** Git does not record which session wrote a commit, and commits are often rebased before
+they reach `main` (new hash, same subject). The hub reads every commit a session made from the
+reflog of the worktree it works in, then matches the commits on the main branch by subject. When
+several sessions share one checkout, a commit goes to the session that ran `git commit` there just
+before. Merge commits are not counted.
+
+Early. Coming next: plan limits.
