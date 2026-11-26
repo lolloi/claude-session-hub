@@ -57,6 +57,42 @@ class TurnStateTests(unittest.TestCase):
         self.assertFalse(st["running"])
 
 
+def bg_call(tid, desc="Run the test suite", ts="2026-01-01T10:00:00Z"):
+    return assistant("tool_use", [{"type": "tool_use", "id": tid, "name": "Bash",
+                                   "input": {"command": "pytest", "description": desc, "run_in_background": True}}], ts)
+
+
+def tool_result(tid, text):
+    return {"type": "user", "timestamp": "2026-01-01T10:00:01Z",
+            "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": text}]}}
+
+
+def notice(tid, task="b1"):
+    return {"type": "queue-operation", "operation": "enqueue",
+            "content": f"<task-notification> <task-id>{task}</task-id> <tool-use-id>{tid}</tool-use-id> done"}
+
+
+class BackgroundJobTests(unittest.TestCase):
+    def test_job_without_notice_is_pending(self):
+        jobs = S.background_jobs([bg_call("t1"), tool_result("t1", "Command running in background with ID: b1."),
+                                  assistant("end_turn")])
+        self.assertEqual([j["what"] for j in jobs], ["Run the test suite"])
+
+    def test_job_with_notice_is_done(self):
+        recs = [bg_call("t1"), tool_result("t1", "Command running in background with ID: b1."),
+                assistant("end_turn"), notice("t1")]
+        self.assertEqual(S.background_jobs(recs), [])
+
+    def test_job_stopped_with_taskstop_is_done(self):
+        stop = assistant("tool_use", [{"type": "tool_use", "id": "t2", "name": "TaskStop", "input": {"task_id": "b1"}}])
+        recs = [bg_call("t1"), tool_result("t1", "Command running in background with ID: b1."), stop]
+        self.assertEqual(S.background_jobs(recs), [])
+
+    def test_normal_tool_is_not_background(self):
+        call = assistant("tool_use", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}}])
+        self.assertEqual(S.background_jobs([call, tool_result("t1", "a b c")]), [])
+
+
 class DesktopSessionTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -96,6 +132,24 @@ class DesktopSessionTests(unittest.TestCase):
         self.assertEqual(got["Running"].state, "working")
         self.assertEqual(got["Done"].state, "idle")
         self.assertEqual(got["Done"].doing, "fixed the bug")
+
+    def test_suite_in_background_is_not_review(self):
+        # The turn ended and the app says "ready for review", but the tests it
+        # started are still running: the work is not finished.
+        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self.add("local_1", "Checking",
+                 [bg_call("t1", ts=now_iso), tool_result("t1", "Command running in background with ID: b1."),
+                  assistant("end_turn", ts=now_iso)],
+                 postTurnSummary={"status_category": "review_ready", "status_detail": "suite running"})
+        s = self.load()["Checking"]
+        self.assertEqual(s.state, "background")
+        self.assertEqual(s.background[0]["what"], "Run the test suite")
+
+    def test_very_old_background_job_is_ignored(self):
+        self.add("local_1", "Server",
+                 [bg_call("t1", ts="2020-01-01T10:00:00Z"), assistant("end_turn")],
+                 postTurnSummary={"status_category": "completed", "status_detail": "server started"})
+        self.assertEqual(self.load()["Server"].state, "idle")
 
     def test_stale_summary_is_ignored(self):
         # The summary belongs to an older turn: it must not raise an alarm.

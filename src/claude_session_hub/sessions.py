@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import platform
 import time
 from dataclasses import asdict, dataclass, field
@@ -25,7 +26,10 @@ from typing import Iterable, Optional
 # A turn whose transcript has not moved for this long is not "working" any more
 # (the app was closed, the turn crashed, ...).
 WORKING_WINDOW_S = 10 * 60
-TAIL_BYTES = 256 * 1024
+# A background job (tests, a build, a sub-agent...) started this long ago with no
+# "finished" notice is most likely a server left running: no longer shown as work.
+BACKGROUND_WINDOW_S = 3 * 60 * 60
+TAIL_BYTES = 1024 * 1024
 
 QUESTION_TOOLS = {"AskUserQuestion", "ExitPlanMode"}
 
@@ -70,11 +74,12 @@ class Session:
     branch: str = ""
     archived: bool = False
     last_activity: float = 0.0          # unix seconds
-    state: str = "idle"                 # working | waiting | review | idle
+    state: str = "idle"                 # working | background | waiting | review | idle
     doing: str = ""                     # one line: what it is doing / did last
     needs: str = ""                     # what it needs from you, if anything
     waiting_since: float = 0.0          # unix seconds, when state is waiting/review
     transcript: str = ""
+    background: list = field(default_factory=list)  # [{"what": str, "since": unix}]
     cli_session_ids: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -131,7 +136,8 @@ def turn_state(records: list) -> dict:
     stopped on a question tool that has no answer yet.
     """
     convo = [r for r in records if r.get("type") in ("user", "assistant") and not r.get("isSidechain")]
-    result = {"running": False, "question": "", "last_prompt": "", "last_ts": ""}
+    result = {"running": False, "question": "", "last_prompt": "", "last_ts": "",
+              "background": background_jobs(records)}
     for r in reversed(records):
         if r.get("type") == "last-prompt" and r.get("lastPrompt"):
             result["last_prompt"] = r["lastPrompt"]
@@ -159,6 +165,59 @@ def turn_state(records: list) -> dict:
     return result
 
 
+_NOTICE_IDS = re.compile(r"<(tool-use-id|task-id)>([^<]+)</\1>")
+_STARTED_ID = re.compile(r"(?:running in (?:the )?background|background task)[^\n]*?\bID:?\s*([A-Za-z0-9_-]+)", re.I)
+
+
+def background_jobs(records: list) -> list:
+    """Jobs Claude started in the background that have not reported back yet.
+
+    A job counts as started when a tool call asked for ``run_in_background`` (or its
+    result says it runs in the background); it counts as finished when a
+    ``<task-notification>`` names it, or Claude stopped it with TaskStop.
+    """
+    calls = {}      # tool_use id -> (name, description, timestamp)
+    started = {}    # tool_use id -> {"what", "since", "task_id"}
+    done = set()    # tool_use ids and task ids
+    for r in records:
+        if r.get("isSidechain"):
+            continue
+        raw = None
+        msg = r.get("message") or {}
+        content = msg.get("content") if isinstance(msg.get("content"), list) else []
+        if r.get("type") == "assistant":
+            for c in content:
+                if not isinstance(c, dict) or c.get("type") != "tool_use":
+                    continue
+                inp = c.get("input") or {}
+                what = inp.get("description") or inp.get("command", "")[:80] or c.get("name", "")
+                calls[c.get("id")] = (c.get("name"), what, r.get("timestamp", ""))
+                if inp.get("run_in_background"):
+                    started[c.get("id")] = {"what": what, "since": _iso_to_unix(r.get("timestamp", "")), "task_id": ""}
+                if c.get("name") == "TaskStop":
+                    done.add(str(inp.get("task_id") or inp.get("shell_id") or ""))
+        elif r.get("type") == "user":
+            for c in content:
+                if not isinstance(c, dict) or c.get("type") != "tool_result":
+                    continue
+                text = _text_of(c.get("content")) if not isinstance(c.get("content"), str) else c["content"]
+                m = _STARTED_ID.search(text or "")
+                tid = c.get("tool_use_id")
+                if m and tid in calls:
+                    job = started.setdefault(tid, {"what": calls[tid][1], "since": _iso_to_unix(calls[tid][2]), "task_id": ""})
+                    job["task_id"] = m.group(1)
+        if r.get("type") in ("queue-operation", "attachment", "user", "system"):
+            raw = json.dumps(r, ensure_ascii=False)
+            if "task-notification" in raw:
+                for _, ident in _NOTICE_IDS.findall(raw.replace("\\u003c", "<").replace("\\u003e", ">")):
+                    done.add(ident.strip())
+    return [
+        {"what": j["what"], "since": j["since"]}
+        for tid, j in started.items()
+        if tid not in done and (not j["task_id"] or j["task_id"] not in done)
+    ]
+
+
 def _question_text(tool_use: dict) -> str:
     inp = tool_use.get("input") or {}
     if tool_use.get("name") == "ExitPlanMode":
@@ -167,6 +226,25 @@ def _question_text(tool_use: dict) -> str:
     if questions and isinstance(questions[0], dict):
         return questions[0].get("question", "") or "A question is waiting for you"
     return "A question is waiting for you"
+
+
+_CACHE: dict = {}
+
+
+def cached_turn_state(path: Path) -> dict:
+    """turn_state of a transcript, re-read only when the file changed."""
+    try:
+        st = path.stat()
+    except OSError:
+        return {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": []}
+    key = str(path)
+    stamp = (st.st_mtime_ns, st.st_size)
+    hit = _CACHE.get(key)
+    if hit and hit[0] == stamp:
+        return hit[1]
+    result = turn_state(read_tail(path))
+    _CACHE[key] = (stamp, result)
+    return result
 
 
 # --------------------------------------------------------------------------- desktop sessions
@@ -203,13 +281,14 @@ def _session_from_desktop(data: dict, projects: Path, now: float) -> Session:
     summary_is_current = data.get("postTurnSummaryFor") == data.get("lastAssistantUuid")
 
     path = find_transcript(cli_id, projects)
-    tail = {"running": False, "question": "", "last_prompt": "", "last_ts": ""}
+    tail = {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": []}
     mtime = 0.0
     if path:
         s.transcript = str(path)
         mtime = path.stat().st_mtime
-        tail = turn_state(read_tail(path))
+        tail = cached_turn_state(path)
         s.last_activity = max(s.last_activity, mtime)
+    s.background = [j for j in tail["background"] if now - j["since"] < BACKGROUND_WINDOW_S]
 
     if tail["question"]:
         s.state, s.needs = "waiting", tail["question"]
@@ -218,6 +297,10 @@ def _session_from_desktop(data: dict, projects: Path, now: float) -> Session:
         s.state = "working"
         if tail["last_prompt"]:
             s.doing = f"«{tail['last_prompt'][:140]}»"
+    elif s.background:
+        # The turn is over but a job it started (tests, a build...) is still going:
+        # the session will pick up again when the job reports back.
+        s.state = "background"
     elif data.get("interruptedAwaitingPerson"):
         s.state, s.needs = "waiting", "Stopped and waiting for you"
         s.waiting_since = s.last_activity
@@ -254,7 +337,7 @@ def load_desktop_sessions(root: Optional[Path] = None, projects: Optional[Path] 
     return sort_sessions(sessions.values())
 
 
-STATE_ORDER = {"waiting": 0, "review": 1, "working": 2, "idle": 3}
+STATE_ORDER = {"waiting": 0, "review": 1, "working": 2, "background": 3, "idle": 4}
 
 
 def sort_sessions(items: Iterable[Session]) -> list:

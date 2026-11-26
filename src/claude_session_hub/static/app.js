@@ -3,6 +3,7 @@
 const REFRESH_MS = 5000;
 const STATE_LABEL = {
   working: "● Working",
+  background: "◐ Running checks",
   waiting: "⏳ Waiting for you",
   review: "✓ Ready for review",
   idle: "Idle",
@@ -69,6 +70,9 @@ function renderCards(sessions) {
       c.append(top);
       if (s.doing) c.append(el("div", "doing", s.doing));
       if (s.needs && s.state === "waiting" && s.needs !== s.doing) c.append(el("div", "needs", `Needs you: ${s.needs}`));
+      for (const job of s.background || []) {
+        c.append(el("div", "job", `Still running: ${job.what} · ${ago(job.since)} — not finished yet`));
+      }
       const foot = el("div", "foot");
       foot.append(el("span", "path", shortPath(s.folder)));
       if (s.branch) foot.append(el("span", "", s.branch));
@@ -97,7 +101,7 @@ async function refresh() {
     const res = await fetch("/api/snapshot", { cache: "no-store" });
     const data = await res.json();
     const sessions = data.sessions;
-    const active = sessions.filter((s) => s.state !== "idle").length;
+    const active = sessions.filter((s) => s.state === "working" || s.state === "background").length;
     document.getElementById("sub").textContent =
       `${sessions.length} sessions · ${active} active · read-only, local, free`;
     renderAlert(sessions);

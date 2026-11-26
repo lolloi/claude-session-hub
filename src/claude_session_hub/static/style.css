@@ -32,6 +32,8 @@ h1{font-size:19px;font-weight:650;letter-spacing:-.2px}
 .pill{margin-left:auto;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap}
 .p-working{background:color-mix(in srgb,var(--blue) 15%,transparent);color:var(--blue)}
 .p-waiting{background:color-mix(in srgb,var(--amber) 16%,transparent);color:var(--amber)}
+.p-background{background:color-mix(in srgb,var(--blue) 9%,transparent);color:var(--blue);border:1px dashed color-mix(in srgb,var(--blue) 45%,transparent)}
+.job{font-size:12.5px;color:var(--blue);overflow-wrap:anywhere}
 .p-idle{background:color-mix(in srgb,var(--gray) 22%,transparent);color:var(--mut)}
 .p-review{background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green)}
 .doing{font-size:13.5px;overflow-wrap:anywhere}

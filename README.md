@@ -34,6 +34,7 @@ Options: `--port 4777`, `--no-open`, `--archived`, `--json` (print one snapshot 
 States:
 
 - **Working**: a turn is running (the transcript moved in the last 10 minutes).
+- **Running checks**: the turn is over, but a job it started in the background (tests, a build, a sub-agent) has not reported back yet, so the work is not finished.
 - **Waiting for you**: the session asked you a question, or the app marked it as blocked on you.
 - **Ready for review**: the session finished something for you to check.
 - **Idle**: nothing pending.
