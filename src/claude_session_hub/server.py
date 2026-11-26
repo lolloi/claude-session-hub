@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from urllib.parse import parse_qs, urlparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,13 +17,36 @@ STATIC = Path(__file__).parent / "static"
 class Handler(SimpleHTTPRequestHandler):
     include_archived = False
     usage_index = None
+    note_paths: dict = {}
 
     def do_GET(self):  # noqa: N802 (http.server naming)
         path = self.path.split("?", 1)[0]
         if path == "/api/snapshot":
-            body = json.dumps(sessions.snapshot(self.include_archived, self.usage_index)).encode("utf-8")
+            snap = sessions.snapshot(self.include_archived, self.usage_index)
+            Handler.note_paths = {s["id"]: s["note"]["path"] for s in snap["sessions"] if s.get("note")}
+            body = json.dumps(snap).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/api/note":
+            sid = parse_qs(urlparse(self.path).query).get("session", [""])[0]
+            note = self.note_paths.get(sid)
+            if not note:
+                self.send_error(404)
+                return
+            from .notes import read_note
+
+            try:
+                body = read_note(Path(note)).encode("utf-8")
+            except OSError:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

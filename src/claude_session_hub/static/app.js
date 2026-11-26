@@ -93,6 +93,29 @@ function renderUsage(usage) {
   }));
 }
 
+function when(unix) {
+  const d = new Date(unix * 1000);
+  const today = new Date();
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === today.toDateString()) return time;
+  return d.toLocaleDateString([], { day: "numeric", month: "numeric" }) + " " + time;
+}
+
+async function openNote(s) {
+  const dlg = document.getElementById("note-dialog");
+  document.getElementById("note-title").textContent = s.title + " — handoff note";
+  document.getElementById("note-meta").textContent = s.note.name + " · updated " + when(s.note.modified);
+  const pre = document.getElementById("note-text");
+  pre.textContent = "Loading…";
+  dlg.showModal();
+  try {
+    const res = await fetch("/api/note?session=" + encodeURIComponent(s.id), { cache: "no-store" });
+    pre.textContent = res.ok ? await res.text() : "This note is not available any more.";
+  } catch (e) {
+    pre.textContent = "The server is not running.";
+  }
+}
+
 function shortPath(p) {
   return (p || "").replace(/^\/(Users|home)\/[^/]+/, "~");
 }
@@ -128,6 +151,15 @@ function renderCards(sessions) {
       c.append(top);
       if (s.doing) c.append(el("div", "doing", s.doing));
       if (s.needs && s.state === "waiting" && s.needs !== s.doing) c.append(el("div", "needs", `Needs you: ${s.needs}`));
+      if (s.note) {
+        const n = el("button", "note");
+        n.type = "button";
+        n.title = "Read the whole note";
+        n.append(el("span", "lbl", "Handoff note · updated " + when(s.note.modified)),
+                 el("span", "txt", s.note.preview || s.note.title));
+        n.addEventListener("click", () => openNote(s));
+        c.append(n);
+      }
       for (const job of s.background || []) {
         c.append(el("div", "job", `Still running: ${job.what} · ${ago(job.since)} — not finished yet`));
       }
@@ -197,6 +229,8 @@ notifyBox.addEventListener("change", async () => {
   }
   localStorage.setItem("hub-notify", notifyBox.checked ? "1" : "0");
 });
+
+document.getElementById("note-close").addEventListener("click", () => document.getElementById("note-dialog").close());
 
 refresh();
 setInterval(refresh, REFRESH_MS);

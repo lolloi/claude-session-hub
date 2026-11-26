@@ -31,6 +31,12 @@ Options: `--port 4777`, `--no-open`, `--archived`, `--json` (print one snapshot 
 | Claude desktop app, Code sessions | `~/Library/Application Support/Claude/claude-code-sessions/` | title, model, folder, branch, summary of the last turn, "needs you" |
 | Claude Code transcripts, end of each file | `~/.claude/projects/*/*.jsonl` (last 1 MB) | is a turn still running, is a question waiting for you, background jobs |
 | Claude Code transcripts, whole files | `~/.claude/projects/**/*.jsonl` (re-read only when they change) | tokens per session and per day |
+| Shared notes of Code sessions | `~/Library/Application Support/Claude/side-session-notes/` | each session's handoff note |
+
+**Handoff notes.** A session's note is the note-like Markdown file it wrote most often: any `.md`
+in the desktop app's shared notes folder, or a file named like a note elsewhere (`HANDOFF.md`,
+`NOTES.md`, `progress.md`…). Writes count whether made with Write/Edit or from the shell; reads
+never count. The card shows the first lines as they are on disk now; click to read the whole note.
 
 **Tokens.** Each answer is counted once, even when Claude Code writes it again into a resumed
 or forked transcript; sub-agents count toward their parent session. Most tokens are usually
@@ -51,5 +57,5 @@ If something looks wrong, please open an issue.
 
 ## Status
 
-Early. Coming next: the last handoff note of each session,
+Early. Coming next:
 commits each session landed on `main`, plan limits.

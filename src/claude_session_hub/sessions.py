@@ -363,8 +363,13 @@ def snapshot(include_archived: bool = False, usage_index=None) -> dict:
         totals = usage_index.totals(owners)
         names = {x.id: x.title for x in everything}
         names.update({k: v for k, v in totals["names"].items() if k not in names})
+        from .notes import NoteFinder, preview
+
+        finder = NoteFinder()
         for d in out["sessions"]:
             d["tokens"] = totals["per_session"].get(d["id"], {})
+            note = finder.pick(totals["note_refs"].get(d["id"], []))
+            d["note"] = preview(note) if note else None
         out["usage"] = {
             "ready": totals["ready"],
             "scanned_at": totals["scanned_at"],

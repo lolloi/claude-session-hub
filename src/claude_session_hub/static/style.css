@@ -64,3 +64,15 @@ td:last-child{text-align:right;color:var(--mut);white-space:nowrap;padding-left:
 .foot b{color:var(--text);font-weight:600}
 .foot .stats{display:flex;flex-wrap:wrap;gap:4px 14px;width:100%}
 [hidden]{display:none !important}
+
+.note{background:color-mix(in srgb,var(--bg) 70%,var(--panel));border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;cursor:pointer;text-align:left;color:inherit;font:inherit}
+.note:hover{border-color:color-mix(in srgb,var(--blue) 45%,var(--line))}
+.note .lbl{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.note .txt{font-size:12.5px;color:var(--text);opacity:.85;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:0;width:min(900px,92vw);max-height:86vh}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.dlg-head{display:flex;gap:12px;align-items:flex-start;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+.dlg-head button{margin-left:auto;background:none;border:0;color:var(--mut);font-size:16px;cursor:pointer}
+#note-text{white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.55 ui-monospace,Menlo,monospace;padding:16px 18px;margin:0}
+dialog{margin:auto}
+.doing{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

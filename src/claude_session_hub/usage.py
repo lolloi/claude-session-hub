@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Callable, Dict, Optional
 
 from . import sessions as S
+from .notes import refs_from_tool_use
 
 KINDS = ("input", "output", "cache_read", "cache_write")
 USAGE_KEYS = {
@@ -41,14 +42,23 @@ def owner_of(path: Path, root: Path) -> str:
 
 def scan_file(path: Path) -> dict:
     """Answers in one transcript: {"msgs": [(id, unix_ts, model, (in,out,cr,cw))], "title", "cost", "cwd"}."""
-    msgs, seen = [], set()
+    msgs, seen, note_refs = [], set(), []
     title, cost, cwd = "", None, ""
     try:
         fh = path.open("r", encoding="utf-8", errors="replace")
     except OSError:
-        return {"msgs": msgs, "title": title, "cost": cost, "cwd": cwd}
+        return {"msgs": msgs, "title": title, "cost": cost, "cwd": cwd, "note_refs": note_refs}
     with fh:
         for line in fh:
+            if '"tool_use"' in line and '.md' in line:
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    d = {}
+                if d.get("type") == "assistant" and not d.get("isSidechain"):
+                    for c in (d.get("message") or {}).get("content") or []:
+                        if isinstance(c, dict) and c.get("type") == "tool_use":
+                            note_refs.extend(refs_from_tool_use(c.get("name", ""), c.get("input") or {}))
             if '"usage"' in line:
                 try:
                     d = json.loads(line)
@@ -75,7 +85,7 @@ def scan_file(path: Path) -> dict:
                     title = d.get("customTitle") or title
                 elif d.get("type") == "cost-state":
                     cost = d.get("totalCostUSD", cost)
-    return {"msgs": msgs, "title": title, "cost": cost, "cwd": cwd}
+    return {"msgs": msgs, "title": title, "cost": cost, "cwd": cwd, "note_refs": note_refs}
 
 
 def day_of(ts: float) -> str:
@@ -125,6 +135,7 @@ class UsageIndex:
         per_session: Dict[str, dict] = {}
         per_day: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
         names: Dict[str, str] = {}
+        note_refs: Dict[str, list] = defaultdict(list)
         seen = set()
         # Oldest files first, so a copied answer is counted where it was written.
         for key, (_, scan) in sorted(files.items(), key=lambda kv: kv[1][0][0]):
@@ -137,6 +148,8 @@ class UsageIndex:
                 names[sid] = Path(scan["cwd"]).name
             agg = per_session.setdefault(sid, {"today": 0, "today_output": 0, "week": 0, "all": 0,
                                                "api_value": 0.0, "last": 0.0})
+            if path.parent.name != "subagents":
+                note_refs[sid].extend(scan.get("note_refs", []))
             if scan["cost"] and path.parent.name != "subagents":
                 agg["api_value"] += float(scan["cost"])
             for mid, ts, _model, toks in scan["msgs"]:
@@ -159,7 +172,7 @@ class UsageIndex:
             d = day_of(self.clock() - i * 86400)
             day_list.append({"day": d, "by_session": dict(per_day.get(d, {}))})
         return {"ready": self.ready, "per_session": per_session, "days": day_list, "names": names,
-                "scanned_at": self.last_scan}
+                "scanned_at": self.last_scan, "note_refs": dict(note_refs)}
 
 
 class Scanner(threading.Thread):
