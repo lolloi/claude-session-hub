@@ -80,6 +80,8 @@ def build(root: Path) -> dict:
     for p in (desktop, notes, projects, repo):
         p.mkdir(parents=True, exist_ok=True)
 
+    lt = time.localtime(now)
+    midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
     _git(["init", "-q", "-b", "main"], repo)
     (repo / "README.md").write_text("# Shopfront\n", encoding="utf-8")
     _git(["add", "README.md"], repo)
@@ -142,6 +144,8 @@ def build(root: Path) -> dict:
         # Commits made in the worktree, landed on main the same day.
         for k, subject in enumerate(spec["commits"]):
             when = end - 3600 + k * 600
+            if when < midnight:  # just after midnight: keep "today's" commits on today
+                when = midnight + (now - midnight) * (0.1 + 0.05 * k + 0.01 * i)
             (wt / f"change_{slug}_{k}.txt").write_text(subject + "\n", encoding="utf-8")
             _git(["add", "."], wt)
             _git(["commit", "-q", "-m", subject], wt, when)
