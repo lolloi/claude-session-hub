@@ -1,0 +1,136 @@
+"""Tests with small fake data (no real sessions needed)."""
+
+import json
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from claude_session_hub import sessions as S
+
+
+def write_jsonl(path: Path, records):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+
+
+def assistant(stop, content=None, ts="2026-01-01T10:00:00Z"):
+    return {"type": "assistant", "timestamp": ts,
+            "message": {"role": "assistant", "stop_reason": stop, "content": content or [{"type": "text", "text": "ok"}]}}
+
+
+def user(text, ts="2026-01-01T09:59:00Z"):
+    return {"type": "user", "timestamp": ts, "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
+
+
+class TurnStateTests(unittest.TestCase):
+    def test_finished_turn_is_not_running(self):
+        st = S.turn_state([user("hi"), assistant("end_turn")])
+        self.assertFalse(st["running"])
+        self.assertEqual(st["question"], "")
+
+    def test_tool_use_means_running(self):
+        st = S.turn_state([user("hi"), assistant("tool_use", [{"type": "tool_use", "name": "Bash", "input": {}}])])
+        self.assertTrue(st["running"])
+
+    def test_tool_result_means_running(self):
+        st = S.turn_state([assistant("tool_use", [{"type": "tool_use", "name": "Bash"}]), user("result")])
+        self.assertTrue(st["running"])
+
+    def test_pending_question(self):
+        ask = {"type": "tool_use", "name": "AskUserQuestion",
+               "input": {"questions": [{"question": "Which folder?"}]}}
+        st = S.turn_state([user("go"), assistant("tool_use", [ask])])
+        self.assertFalse(st["running"])
+        self.assertEqual(st["question"], "Which folder?")
+
+    def test_interrupted_is_not_running(self):
+        st = S.turn_state([assistant("tool_use", [{"type": "tool_use", "name": "Bash"}]),
+                           user("[Request interrupted by user]")])
+        self.assertFalse(st["running"])
+
+    def test_sidechain_ignored(self):
+        side = assistant("tool_use", [{"type": "tool_use", "name": "Bash"}])
+        side["isSidechain"] = True
+        st = S.turn_state([assistant("end_turn"), side])
+        self.assertFalse(st["running"])
+
+
+class DesktopSessionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.desktop = root / "claude-code-sessions"
+        self.projects = root / "projects"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def add(self, sid, title, transcript=None, **extra):
+        data = {"sessionId": sid, "cliSessionId": f"cli-{sid}", "title": title,
+                "model": "claude-opus-5-5", "cwd": "/tmp/x", "lastActivityAt": 1_000_000,
+                "lastAssistantUuid": "a1", "postTurnSummaryFor": "a1"}
+        data.update(extra)
+        path = self.desktop / "org" / "acct" / f"{sid}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data), encoding="utf-8")
+        if transcript is not None:
+            write_jsonl(self.projects / "-tmp-x" / f"cli-{sid}.jsonl", transcript)
+
+    def load(self, **kw):
+        return {s.title: s for s in S.load_desktop_sessions(self.desktop, self.projects, **kw)}
+
+    def test_states(self):
+        self.add("local_1", "Blocked", [assistant("end_turn")],
+                 postTurnSummary={"status_category": "blocked", "needs_action": "Pick a name"})
+        self.add("local_2", "Review", [assistant("end_turn")],
+                 postTurnSummary={"status_category": "review_ready", "status_detail": "PR ready"})
+        self.add("local_3", "Running", [user("go"), assistant("tool_use", [{"type": "tool_use", "name": "Edit"}])])
+        self.add("local_4", "Done", [assistant("end_turn")],
+                 postTurnSummary={"status_category": "completed", "status_detail": "fixed the bug"})
+        got = self.load()
+        self.assertEqual(got["Blocked"].state, "waiting")
+        self.assertEqual(got["Blocked"].needs, "Pick a name")
+        self.assertEqual(got["Review"].state, "review")
+        self.assertEqual(got["Running"].state, "working")
+        self.assertEqual(got["Done"].state, "idle")
+        self.assertEqual(got["Done"].doing, "fixed the bug")
+
+    def test_stale_summary_is_ignored(self):
+        # The summary belongs to an older turn: it must not raise an alarm.
+        self.add("local_1", "Old", [assistant("end_turn")], postTurnSummaryFor="older",
+                 postTurnSummary={"status_category": "blocked", "needs_action": "old question"})
+        self.assertEqual(self.load()["Old"].state, "idle")
+
+    def test_old_running_transcript_is_idle(self):
+        self.add("local_1", "Crashed", [assistant("tool_use", [{"type": "tool_use", "name": "Bash"}])])
+        path = self.projects / "-tmp-x" / "cli-local_1.jsonl"
+        old = time.time() - 3600
+        os.utime(path, (old, old))
+        self.assertEqual(self.load()["Crashed"].state, "idle")
+
+    def test_archived_hidden_by_default(self):
+        self.add("local_1", "Gone", isArchived=True)
+        self.assertNotIn("Gone", self.load())
+        self.assertIn("Gone", self.load(include_archived=True))
+
+    def test_same_session_in_two_folders_counted_once(self):
+        self.add("local_1", "Twin")
+        other = self.desktop / "org2" / "acct" / "local_1.json"
+        other.parent.mkdir(parents=True)
+        other.write_text((self.desktop / "org" / "acct" / "local_1.json").read_text())
+        self.assertEqual(len(S.load_desktop_sessions(self.desktop, self.projects)), 1)
+
+    def test_waiting_sorted_first(self):
+        self.add("local_1", "Idle", lastActivityAt=9_000_000)
+        self.add("local_2", "Blocked", postTurnSummary={"status_category": "blocked", "needs_action": "x"})
+        order = [s.title for s in S.load_desktop_sessions(self.desktop, self.projects)]
+        self.assertEqual(order[0], "Blocked")
+
+    def test_missing_folder(self):
+        self.assertEqual(S.load_desktop_sessions(Path(self.tmp.name) / "nope", self.projects), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

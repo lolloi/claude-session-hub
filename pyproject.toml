@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claude-session-hub"
+version = "0.1.0"
+description = "A local dashboard for all your Claude Code sessions: who is working, who is waiting for you."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["claude", "claude-code", "dashboard", "sessions", "anthropic"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Environment :: Web Environment",
+  "Operating System :: MacOS",
+]
+
+[project.scripts]
+claude-session-hub = "claude_session_hub.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+claude_session_hub = ["static/*"]

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Session Hub</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true"></div>
+  <div>
+    <h1>Claude Session Hub</h1>
+    <div class="sub" id="sub">Loading…</div>
+  </div>
+  <div class="right">
+    <label class="toggle"><input type="checkbox" id="notify"> Notify me</label>
+    <span id="updated"><span class="dot"></span>…</span>
+  </div>
+</header>
+
+<section class="alert" id="alert" hidden>
+  <div class="ic" aria-hidden="true">⏳</div>
+  <div>
+    <b id="alert-title"></b>
+    <ul id="alert-list"></ul>
+  </div>
+</section>
+
+<main>
+  <div class="cards" id="cards"></div>
+  <p class="empty" id="empty" hidden>
+    No Claude Code sessions found. Open a session in the Claude desktop app (Code tab) and it will show up here.
+  </p>
+</main>
+
+<footer>Read-only · local · nothing leaves this computer</footer>
+<script src="/app.js"></script>
+</body>
+</html>

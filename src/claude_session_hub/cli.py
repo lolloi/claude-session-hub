@@ -1,0 +1,50 @@
+"""Command line entry point: ``claude-session-hub``."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import webbrowser
+
+from . import __version__, sessions
+from .server import serve
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(
+        prog="claude-session-hub",
+        description="A local dashboard for all your Claude Code sessions. Read-only, nothing leaves your computer.",
+    )
+    p.add_argument("--port", type=int, default=4777, help="port on 127.0.0.1 (default 4777)")
+    p.add_argument("--no-open", action="store_true", help="do not open the browser")
+    p.add_argument("--archived", action="store_true", help="also show archived sessions")
+    p.add_argument("--json", action="store_true", help="print one snapshot as JSON and exit")
+    p.add_argument("--version", action="version", version=__version__)
+    args = p.parse_args(argv)
+
+    if args.json:
+        json.dump(sessions.snapshot(args.archived), sys.stdout, ensure_ascii=False, indent=2)
+        print()
+        return 0
+
+    try:
+        httpd = serve(args.port, args.archived)
+    except OSError as exc:
+        print(f"Cannot use port {args.port}: {exc}. Try --port 4778.", file=sys.stderr)
+        return 1
+    url = f"http://127.0.0.1:{args.port}/"
+    print(f"Claude Session Hub on {url}  (Ctrl+C to stop)")
+    if not args.no_open:
+        webbrowser.open(url)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
