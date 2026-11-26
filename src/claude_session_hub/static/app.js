@@ -5,8 +5,7 @@ const STATE_LABEL = {
   working: "● Working",
   background: "◐ Running checks",
   waiting: "⏳ Waiting for you",
-  review: "✓ Ready for review",
-  idle: "Idle",
+  idle: "Done",
 };
 const MODEL_LABEL = (m) =>
   (m || "")
@@ -249,7 +248,7 @@ function card(s) {
         b.title = "Started with `claude` in a terminal";
         top.append(b);
       }
-      const label = s.state === "idle" ? `Idle · ${ago(s.last_activity)}` : STATE_LABEL[s.state];
+      const label = s.state === "idle" ? `Done · ${ago(s.last_activity)}` : STATE_LABEL[s.state];
       top.append(el("span", `pill p-${s.state}`, label));
       c.append(top);
       // In its own words when the turn is over; the app's short summary stays as a tooltip.

@@ -26,7 +26,7 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(sessions["Shop · Mobile app"].state, "waiting")
         self.assertEqual(sessions["Shop · Checkout API"].state, "working")
         self.assertEqual(sessions["Shop · Payments"].state, "background")
-        self.assertEqual(sessions["Shop · Docs site"].state, "review")
+        self.assertEqual(sessions["Shop · Docs site"].state, "idle")  # app says review_ready: shown as Done
         self.assertEqual(sessions["Shop · Search"].state, "idle")
         self.assertEqual(sessions["Fix flaky login test"].source, "terminal")
         self.assertEqual(sessions["Fix flaky login test"].state, "waiting")

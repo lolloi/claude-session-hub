@@ -53,7 +53,7 @@ SESSIONS = [
      "note": "# Handoff: Payments\n\n**Now:** partial refunds done, suite running before merge.\n"
              "Next: webhook retries."},
     {"title": "Shop · Docs site", "model": "claude-sonnet-5-5", "state": "review",
-     "said": "The API reference now comes from the OpenAPI file. The preview is ready for you to check.",
+     "said": "The API reference now comes from the OpenAPI file. It is on its branch, merged after the next release.",
      "summary": "API reference generated from OpenAPI; preview ready",
      "commits": [], "note": "# Handoff: Docs\n\n**Now:** generated reference on its branch, waiting for review."},
     {"title": "Shop · Search", "model": "claude-opus-5-5", "state": "idle",

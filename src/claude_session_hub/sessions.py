@@ -83,10 +83,10 @@ class Session:
     archived: bool = False
     source: str = "desktop"             # desktop (Claude app) | terminal (claude in a terminal)
     last_activity: float = 0.0          # unix seconds
-    state: str = "idle"                 # working | background | waiting | review | idle
+    state: str = "idle"                 # working | background | waiting | idle (shown as "Done")
     doing: str = ""                     # one line: what it is doing / did last
     needs: str = ""                     # what it needs from you, if anything
-    waiting_since: float = 0.0          # unix seconds, when state is waiting/review
+    waiting_since: float = 0.0          # unix seconds, when state is waiting
     transcript: str = ""
     background: list = field(default_factory=list)  # [{"what": str, "since": unix}]
     said_first: str = ""                # first sentence of its last message to you
@@ -541,10 +541,10 @@ def _session_from_desktop(data: dict, projects: Path, now: float, read_transcrip
         # Prefer the session's own words (its last sentence) to the app's short summary.
         s.state, s.needs = "waiting", s.said_last or needs or s.doing
         s.waiting_since = s.last_activity
-    elif summary_is_current and category == "review_ready":
-        s.state, s.needs = "review", s.doing
-        s.waiting_since = s.last_activity
     else:
+        # The app also has a "review_ready" label, but it puts it on almost every
+        # finished turn (even when the session is only waiting for a queued test):
+        # a finished turn is "Done", and a real request to you is a question.
         s.state = "idle"
     return s
 
@@ -708,7 +708,7 @@ def link_sessions(sessions: list) -> None:
                 break
 
 
-STATE_ORDER = {"waiting": 0, "review": 1, "working": 2, "background": 3, "idle": 4}
+STATE_ORDER = {"waiting": 0, "working": 1, "background": 2, "idle": 3}
 
 
 def sort_sessions(items: Iterable[Session]) -> list:

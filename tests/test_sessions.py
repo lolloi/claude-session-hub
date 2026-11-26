@@ -156,7 +156,7 @@ class DesktopSessionTests(unittest.TestCase):
         got = self.load()
         self.assertEqual(got["Blocked"].state, "waiting")
         self.assertEqual(got["Blocked"].needs, "Pick a name")
-        self.assertEqual(got["Review"].state, "review")
+        self.assertEqual(got["Review"].state, "idle")  # "review_ready" from the app is just Done
         self.assertEqual(got["Running"].state, "working")
         self.assertEqual(got["Done"].state, "idle")
         self.assertEqual(got["Done"].doing, "fixed the bug")

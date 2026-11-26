@@ -20,7 +20,7 @@ notification when a session needs you.
   notification if you want one. If a session tells you to answer in another session's window,
   the card says so.
 - **What each session is doing**: working, running checks in the background (tests, a build),
-  ready for review, or idle.
+  or done.
 - **Its last handoff note**, if it keeps one (click to read it whole).
 - **Tokens** per session and per day for the last 14 days.
 - **Commits each session landed on the main branch**, even after a rebase.
@@ -82,8 +82,10 @@ Options: `--port 4777`, `--no-open`, `--archived` (also archived desktop session
   waiting for your permission.
 - **Running checks**: the turn is over but a job it started in the background has not reported
   back yet, so the work is not finished.
-- **Ready for review**: the session finished something for you to check.
-- **Idle**: nothing pending. Idle sessions unused for 14 days go into a closed "Older sessions" box.
+- **Done**: the turn is over and nothing is pending, with the session's own words on what it did.
+  Sessions done for more than 14 days go into a closed "Older sessions" box. (The desktop app also
+  labels many finished turns "ready for review"; the hub does not repeat that label, because a
+  session that really needs you asks a question, and then it is "Waiting for you".)
 
 **Handoff notes.** A session's note is the note-like Markdown file it wrote most often: any `.md`
 in the desktop app's shared notes folder, or a file named like a note elsewhere (`HANDOFF.md`,

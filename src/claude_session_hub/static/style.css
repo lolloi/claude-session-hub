@@ -24,7 +24,6 @@ h1{font-size:19px;font-weight:650;letter-spacing:-.2px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:9px;min-width:0}
 .card.waiting{border-color:color-mix(in srgb,var(--amber) 55%,transparent)}
-.card.review{border-color:color-mix(in srgb,var(--green) 40%,transparent)}
 .top{display:flex;align-items:center;gap:8px;min-width:0}
 .name{font-weight:620;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .model{color:var(--mut);font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap}
@@ -34,7 +33,6 @@ h1{font-size:19px;font-weight:650;letter-spacing:-.2px}
 .p-background{background:color-mix(in srgb,var(--blue) 9%,transparent);color:var(--blue);border:1px dashed color-mix(in srgb,var(--blue) 45%,transparent)}
 .job{font-size:12.5px;color:var(--blue);overflow-wrap:anywhere}
 .p-idle{background:color-mix(in srgb,var(--gray) 22%,transparent);color:var(--mut)}
-.p-review{background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green)}
 .doing{font-size:13.5px;overflow-wrap:anywhere}
 .needs{font-size:13px;color:var(--amber);overflow-wrap:anywhere}
 .foot{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--mut);border-top:1px solid var(--line);padding-top:8px;margin-top:auto}
