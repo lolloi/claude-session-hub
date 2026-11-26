@@ -219,12 +219,25 @@ function renderAlert(sessions) {
   );
 }
 
+// Idle sessions not used for this long go into the closed "Older sessions" box.
+const OLDER_DAYS = 14;
+
 function renderCards(sessions) {
-  const cards = document.getElementById("cards");
-  const weekAgo = Date.now() / 1000 - 7 * 86400;
-  cards.replaceChildren(
-    ...sessions.map((s) => {
-      const c = el("article", `card ${s.state}${s.state === "idle" && s.last_activity < weekAgo ? " old" : ""}`);
+  const cutoff = Date.now() / 1000 - OLDER_DAYS * 86400;
+  const isOld = (s) => s.state === "idle" && s.last_activity < cutoff;
+  const recent = sessions.filter((s) => !isOld(s));
+  const older = sessions.filter(isOld);
+  document.getElementById("cards").replaceChildren(...recent.map(card));
+  document.getElementById("older-cards").replaceChildren(...older.map(card));
+  const box = document.getElementById("older");
+  box.hidden = older.length === 0;
+  document.getElementById("older-title").textContent =
+    "Older sessions (" + older.length + ") · idle for more than " + OLDER_DAYS + " days";
+  document.getElementById("empty").hidden = sessions.length > 0;
+}
+
+function card(s) {
+      const c = el("article", `card ${s.state}`);
       const top = el("div", "top");
       top.append(el("span", "name", s.title));
       if (s.model) top.append(el("span", "model", MODEL_LABEL(s.model)));
@@ -285,9 +298,6 @@ function renderCards(sessions) {
       if (s.branch) foot.append(el("span", "", s.branch));
       c.append(foot);
       return c;
-    })
-  );
-  document.getElementById("empty").hidden = sessions.length > 0;
 }
 
 function notifyNew(sessions) {
@@ -336,6 +346,10 @@ notifyBox.addEventListener("change", async () => {
   }
   localStorage.setItem("hub-notify", notifyBox.checked ? "1" : "0");
 });
+
+const olderBox = document.getElementById("older");
+olderBox.open = localStorage.getItem("hub-older-open") === "1";
+olderBox.addEventListener("toggle", () => localStorage.setItem("hub-older-open", olderBox.open ? "1" : "0"));
 
 document.getElementById("note-close").addEventListener("click", () => document.getElementById("note-dialog").close());
 

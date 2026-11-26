@@ -25,7 +25,6 @@ h1{font-size:19px;font-weight:650;letter-spacing:-.2px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:9px;min-width:0}
 .card.waiting{border-color:color-mix(in srgb,var(--amber) 55%,transparent)}
 .card.review{border-color:color-mix(in srgb,var(--green) 40%,transparent)}
-.card.old{opacity:.62}
 .top{display:flex;align-items:center;gap:8px;min-width:0}
 .name{font-weight:620;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .model{color:var(--mut);font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap}
@@ -96,3 +95,11 @@ dialog{margin:auto}
 .said{font-size:12.5px;color:var(--mut);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .goto{font-size:12.5px;font-weight:600;color:var(--amber)}
 .alert .goto{font-weight:600}
+
+.older{margin-top:18px}
+.older summary{cursor:pointer;color:var(--mut);font-size:13px;font-weight:600;padding:6px 2px;list-style:none}
+.older summary::-webkit-details-marker{display:none}
+.older summary::before{content:"▸ ";display:inline-block;width:1em}
+.older[open] summary::before{content:"▾ "}
+.older .cards{margin-top:10px}
+.older .card{opacity:.75}
