@@ -1,9 +1,9 @@
 """Handoff note detection tests with fake files."""
 
-import tempfile
 import unittest
 from pathlib import Path
 
+from claude_session_hub.fsutil import TempDir
 from claude_session_hub.notes import NoteFinder, preview, refs_from_tool_use
 
 
@@ -26,7 +26,7 @@ class RefsTests(unittest.TestCase):
 
 class FinderTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = TempDir()
         self.root = Path(self.tmp.name) / "side-session-notes"
         (self.root / "group").mkdir(parents=True)
         self.note = self.root / "group" / "handoff_ui.md"

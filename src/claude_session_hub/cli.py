@@ -38,8 +38,10 @@ def main(argv=None) -> int:
         index = UsageIndex()
         index.refresh()
         refresh_commits(index)
-        json.dump(sessions.snapshot(args.archived, index), sys.stdout, ensure_ascii=False, indent=2)
-        print()
+        text = json.dumps(sessions.snapshot(args.archived, index), ensure_ascii=False, indent=2) + "\n"
+        # Bytes, so a Windows console in cp1252 does not fail on "·" or "→".
+        sys.stdout.buffer.write(text.encode("utf-8"))
+        sys.stdout.flush()
         return 0
 
     try:

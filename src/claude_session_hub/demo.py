@@ -13,7 +13,6 @@ import os
 import random
 import re
 import subprocess
-import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -215,8 +214,13 @@ def build(root: Path) -> dict:
     }
 
 
-def prepare() -> tempfile.TemporaryDirectory:
+def prepare():
     """Build the demo world in a temporary folder and point this process at it."""
-    tmp = tempfile.TemporaryDirectory(prefix="claude-session-hub-demo-")
+    import atexit
+
+    from .fsutil import TempDir
+
+    tmp = TempDir(prefix="claude-session-hub-demo-")
+    atexit.register(tmp.cleanup)
     os.environ.update(build(Path(tmp.name)))
     return tmp

@@ -47,7 +47,8 @@ def desktop_sessions_dir() -> Optional[Path]:
     """Folder where the Claude desktop app keeps its Code sessions."""
     env = os.environ.get("CLAUDE_SESSION_HUB_DESKTOP_DIR")
     if env:
-        return Path(env).expanduser()
+        path = Path(env).expanduser()
+        return path if path.is_dir() else None
     home = Path.home()
     system = platform.system()
     if system == "Darwin":
@@ -574,21 +575,22 @@ def entrypoint_of(path: Path) -> str:
 
 
 def _session_from_transcript(path: Path, now: float) -> Optional[Session]:
-    if entrypoint_of(path) == "claude-desktop":
+    if entrypoint_of(path) == "claude-desktop" and desktop_sessions_dir():
         return None  # a desktop session whose app record is gone (deleted): keep it hidden
     tail = tail_of(path)
     state = tail.update()
     meta = dict(tail.meta)
-    if meta.get("entrypoint") == "claude-desktop":
-        return None  # a desktop session whose app record is gone (deleted): keep it hidden
+    if meta.get("entrypoint") == "claude-desktop" and desktop_sessions_dir():
+        return None  # same as above, decided from the records read
     if not state.get("last_ts"):
         return None  # nothing said yet
     cli_id = path.stem
     folder = meta.get("cwd", "")
     title = (meta.get("custom_title") or meta.get("summary") or
              (_cut(meta["first_prompt"], 70) if meta.get("first_prompt") else "") or Path(folder).name or cli_id[:8])
+    source = "desktop" if meta.get("entrypoint") == "claude-desktop" else "terminal"
     s = Session(id=f"cli:{cli_id}", title=title, model=meta.get("model", ""), folder=folder,
-                branch=meta.get("branch", ""), source="terminal", transcript=str(path),
+                branch=meta.get("branch", ""), source=source, transcript=str(path),
                 cli_session_ids=[cli_id])
     try:
         mtime = path.stat().st_mtime

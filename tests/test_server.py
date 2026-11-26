@@ -2,17 +2,17 @@
 
 import http.client
 import os
-import tempfile
 import threading
 import unittest
 
+from claude_session_hub.fsutil import TempDir
 from claude_session_hub.server import serve
 
 
 class ServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = TempDir()
         cls.saved = dict(os.environ)
         os.environ.update({
             "CLAUDE_SESSION_HUB_DESKTOP_DIR": os.path.join(cls.tmp.name, "none"),

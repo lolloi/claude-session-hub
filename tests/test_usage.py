@@ -1,11 +1,11 @@
 """Token counting tests with small fake transcripts."""
 
 import json
-import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
+from claude_session_hub.fsutil import TempDir
 from claude_session_hub.usage import UsageIndex, owner_of, scan_file
 
 NOW = datetime(2026, 3, 10, 15, 0, tzinfo=timezone.utc).timestamp()
@@ -31,7 +31,7 @@ def write(path: Path, records):
 
 class UsageTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = TempDir()
         self.root = Path(self.tmp.name)
 
     def tearDown(self):
@@ -91,7 +91,7 @@ class UsageTests(unittest.TestCase):
 
 class IncrementalAndCacheTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = TempDir()
         self.root = Path(self.tmp.name) / "projects"
         self.cache = Path(self.tmp.name) / "cache" / "usage.json"
         self.path = self.root / "p" / "cli1.jsonl"

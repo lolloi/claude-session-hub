@@ -1,5 +1,7 @@
 # Claude Session Hub
 
+[![tests](https://github.com/lolloi/claude-session-hub/actions/workflows/tests.yml/badge.svg)](https://github.com/lolloi/claude-session-hub/actions/workflows/tests.yml)
+
 **See all your Claude Code sessions in one page, and know at a glance which one is waiting for you.**
 
 If you run several Claude Code sessions at once (one per feature, one per role…), it is easy to
@@ -105,8 +107,8 @@ reading was taken; a 5-hour reading older than 5 hours is not shown, since that 
 
 ## Limits
 
-- Tested on **macOS** with the Claude desktop app and Claude Code. Linux and Windows paths are in
-  the code but untested: reports welcome.
+- Used daily on **macOS** with the Claude desktop app. The tests run on macOS, Linux and Windows
+  (Python 3.9 and 3.13), but real use on Linux and Windows is still untested: reports welcome.
 - The desktop app's session files are not a documented format, so an app update may change them.
   Terminal sessions only rely on Claude Code transcripts.
 - If something looks wrong, please open an issue with what the page showed and what you expected.

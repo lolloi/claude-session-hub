@@ -1,10 +1,10 @@
 """Plan limit tests with a fake plan-usage-history.json."""
 
 import json
-import tempfile
 import unittest
 from pathlib import Path
 
+from claude_session_hub.fsutil import TempDir
 from claude_session_hub.limits import read_limits
 
 NOW = 1_800_000_000.0
@@ -22,7 +22,7 @@ def sample(hours_ago, fh=None, sd=None, org="me", **extra):
 
 class LimitsTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = TempDir()
         self.path = Path(self.tmp.name) / "plan-usage-history.json"
 
     def tearDown(self):

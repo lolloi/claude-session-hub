@@ -2,11 +2,11 @@
 
 import json
 import os
-import tempfile
 import time
 import unittest
 from pathlib import Path
 
+from claude_session_hub.fsutil import TempDir
 from claude_session_hub import sessions as S
 
 
@@ -27,7 +27,7 @@ def rec(kind, text=None, stop=None, content=None, ago=0, **extra):
 
 class TerminalTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = TempDir()
         self.projects = Path(self.tmp.name) / "projects"
 
     def tearDown(self):
@@ -67,13 +67,31 @@ class TerminalTests(unittest.TestCase):
                           rec("assistant", "Hi.", stop="end_turn")])
         self.assertEqual(self.load()["cli:t4"].title, "API work")
 
+    def with_desktop_dir(self, exists):
+        path = Path(self.tmp.name) / "Claude" / "claude-code-sessions"
+        if exists:
+            path.mkdir(parents=True, exist_ok=True)
+        old = os.environ.get("CLAUDE_SESSION_HUB_DESKTOP_DIR")
+        os.environ["CLAUDE_SESSION_HUB_DESKTOP_DIR"] = str(path)
+        self.addCleanup(lambda: os.environ.pop("CLAUDE_SESSION_HUB_DESKTOP_DIR") if old is None
+                        else os.environ.__setitem__("CLAUDE_SESSION_HUB_DESKTOP_DIR", old))
+
     def test_desktop_transcripts_and_known_ones_are_skipped(self):
+        # With the desktop app present, its transcripts without an app record were deleted there.
+        self.with_desktop_dir(exists=True)
         self.write("d1", [rec("user", "x", entrypoint="claude-desktop"),
                           rec("assistant", "y", stop="end_turn", entrypoint="claude-desktop")])
         self.write("k1", [rec("user", "x"), rec("assistant", "y", stop="end_turn")])
         got = self.load(exclude={"k1"})
         self.assertNotIn("cli:d1", got)
         self.assertNotIn("cli:k1", got)
+
+    def test_desktop_transcripts_shown_when_app_records_are_not_found(self):
+        # Another OS or app layout: better to show them than to hide every desktop session.
+        self.with_desktop_dir(exists=False)
+        self.write("d2", [rec("user", "x", entrypoint="claude-desktop"),
+                          rec("assistant", "y", stop="end_turn", entrypoint="claude-desktop")])
+        self.assertEqual(self.load()["cli:d2"].source, "desktop")
 
     def test_old_transcripts_are_skipped(self):
         path = self.write("old", [rec("user", "x"), rec("assistant", "y", stop="end_turn")])

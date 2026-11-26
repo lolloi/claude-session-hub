@@ -2,12 +2,12 @@
 
 import os
 import subprocess
-import tempfile
 import time
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
 
+from claude_session_hub.fsutil import TempDir
 from claude_session_hub.commits import CommitIndex, read_reflog
 
 
@@ -33,7 +33,7 @@ def commit(cwd, name, subject, date=None):
 
 class CommitTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = TempDir()
         self.repo = os.path.realpath(os.path.join(self.tmp.name, "repo"))
         os.makedirs(self.repo)
         run("init", "-q", "-b", "main", cwd=self.repo)

@@ -2,11 +2,11 @@
 
 import json
 import os
-import tempfile
 import time
 import unittest
 from pathlib import Path
 
+from claude_session_hub.fsutil import TempDir
 from claude_session_hub import sessions as S
 
 
@@ -123,7 +123,7 @@ class OwnWordsTests(unittest.TestCase):
 
 class DesktopSessionTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = TempDir()
         root = Path(self.tmp.name)
         self.desktop = root / "claude-code-sessions"
         self.projects = root / "projects"

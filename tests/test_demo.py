@@ -1,10 +1,10 @@
 """The --demo world is built and read by the real code."""
 
 import os
-import tempfile
 import unittest
 from pathlib import Path
 
+from claude_session_hub.fsutil import TempDir
 from claude_session_hub import sessions as S
 from claude_session_hub.demo import build
 from claude_session_hub.usage import UsageIndex, refresh_commits
@@ -13,7 +13,7 @@ from claude_session_hub.usage import UsageIndex, refresh_commits
 class DemoTests(unittest.TestCase):
     def test_demo_world(self):
         saved = dict(os.environ)
-        with tempfile.TemporaryDirectory() as tmp:
+        with TempDir() as tmp:
             try:
                 os.environ.update(build(Path(tmp)))
                 sessions = {s.title: s for s in S.load_all_sessions()}
