@@ -103,3 +103,4 @@ dialog{margin:auto}
 .older[open] summary::before{content:"▾ "}
 .older .cards{margin-top:10px}
 .older .card{opacity:.75}
+.model.term{color:var(--green);border-color:color-mix(in srgb,var(--green) 40%,var(--line))}

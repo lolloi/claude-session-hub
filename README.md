@@ -1,6 +1,7 @@
 # Claude Session Hub
 
-A local dashboard for all your Claude Code sessions, in one page.
+A local dashboard for all your Claude Code sessions, in one page: the ones in the Claude desktop
+app and the ones you start with `claude` in a terminal.
 
 If you run several Claude Code sessions at once (one per task, one per role…),
 it is easy to lose track: which one is still working, which one finished,
@@ -31,6 +32,7 @@ Options: `--port 4777`, `--no-open`, `--archived`, `--json` (print one snapshot 
 |---|---|---|
 | Claude desktop app, Code sessions | `~/Library/Application Support/Claude/claude-code-sessions/` | title, model, folder, branch, summary of the last turn, "needs you" |
 | Claude Code transcripts, end of each file | `~/.claude/projects/*/*.jsonl` (last 16 MB the first time, then only new lines) | is a turn still running, is a question waiting for you, background jobs |
+| Claude Code transcripts of terminal sessions | `~/.claude/projects/*/*.jsonl` changed in the last 30 days | sessions started with `claude` in a terminal: name, folder, branch, state |
 | Claude Code transcripts, whole files | `~/.claude/projects/**/*.jsonl` (re-read only when they change) | tokens per session and per day |
 | Git history of each session's repository | reflogs of its worktrees and `git log <main branch>` (read-only git commands) | commits each session landed on the main branch |
 | Plan usage seen by the desktop app | `~/Library/Application Support/Claude/plan-usage-history.json` | 5-hour and weekly plan limits |
@@ -54,6 +56,11 @@ States:
 - **Waiting for you**: the session asked you a question (a question card, or the question in the desktop app's "next step" box) and you have not answered yet, or the app marked it as blocked on you. This wins over every other state, even while tests keep running in the background.
 - **Ready for review**: the session finished something for you to check.
 - **Idle**: nothing pending.
+
+Terminal sessions have no app summary, so a turn that ends with a question counts as waiting for
+you, and a turn with no progress for a while says it may be waiting for your permission in the
+terminal. Their name is the one you gave with `/rename`, else the conversation summary, else your
+first message.
 
 The desktop app's session files are not a documented format, so a future app update may change them.
 If something looks wrong, please open an issue.

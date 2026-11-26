@@ -241,6 +241,11 @@ function card(s) {
       const top = el("div", "top");
       top.append(el("span", "name", s.title));
       if (s.model) top.append(el("span", "model", MODEL_LABEL(s.model)));
+      if (s.source === "terminal") {
+        const b = el("span", "model term", "Terminal");
+        b.title = "Started with `claude` in a terminal";
+        top.append(b);
+      }
       const label = s.state === "idle" ? `Idle · ${ago(s.last_activity)}` : STATE_LABEL[s.state];
       top.append(el("span", `pill p-${s.state}`, label));
       c.append(top);

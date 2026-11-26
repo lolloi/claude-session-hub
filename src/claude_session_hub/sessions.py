@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 from collections import deque
 import platform
 import time
@@ -79,6 +80,7 @@ class Session:
     folder: str = ""
     branch: str = ""
     archived: bool = False
+    source: str = "desktop"             # desktop (Claude app) | terminal (claude in a terminal)
     last_activity: float = 0.0          # unix seconds
     state: str = "idle"                 # working | background | waiting | review | idle
     doing: str = ""                     # one line: what it is doing / did last
@@ -138,7 +140,8 @@ def _short(value, n=TEXT_KEEP):
 def slim(r: dict) -> dict:
     """Keep only what the state logic needs: transcripts carry images and long outputs."""
     t = r.get("type")
-    out = {k: r[k] for k in ("type", "timestamp", "isSidechain", "isMeta", "origin", "lastPrompt") if k in r}
+    out = {k: r[k] for k in ("type", "timestamp", "isSidechain", "isMeta", "origin", "lastPrompt", "cwd",
+                             "gitBranch", "entrypoint", "customTitle", "summary") if k in r}
     if t in ("queue-operation", "attachment", "system"):
         raw = json.dumps(r, ensure_ascii=False)
         if "task-notification" in raw:
@@ -169,7 +172,8 @@ def slim(r: dict) -> dict:
                                     "content": _short(text or "")})
             elif kind == "text":
                 new_content.append({"type": "text", "text": _short(c.get("text", ""), 4000)})
-    out["message"] = {"role": msg.get("role"), "stop_reason": msg.get("stop_reason"), "content": new_content}
+    out["message"] = {"role": msg.get("role"), "stop_reason": msg.get("stop_reason"), "content": new_content,
+                      "model": msg.get("model", "")}
     return out
 
 
@@ -381,8 +385,31 @@ class TranscriptTail:
         self.records: deque = deque(maxlen=KEEP_RECORDS)
         self.partial = b""
         self.state: Optional[dict] = None
+        self.meta: dict = {}
+        self.lock = threading.Lock()
 
     def update(self) -> dict:
+        with self.lock:
+            return self._update()
+
+    def _note_meta(self, r: dict) -> None:
+        """Facts about the session itself: where it runs, its name, its model."""
+        m = self.meta
+        for key, field_name in (("entrypoint", "entrypoint"), ("cwd", "cwd"), ("gitBranch", "branch")):
+            if r.get(key):
+                m[field_name] = r[key]
+        if r.get("type") == "custom-title" and r.get("customTitle"):
+            m["custom_title"] = r["customTitle"]
+        elif r.get("type") == "summary" and r.get("summary"):
+            m["summary"] = r["summary"]
+        elif r.get("type") == "assistant" and (r.get("message") or {}).get("model"):
+            m["model"] = r["message"]["model"]
+        elif is_human_prompt(r) and "first_prompt" not in m:
+            text = plain(_text_of((r.get("message") or {}).get("content")))
+            if text:
+                m["first_prompt"] = text
+
+    def _update(self) -> dict:
         try:
             st = self.path.stat()
         except OSError:
@@ -390,6 +417,7 @@ class TranscriptTail:
         if self.inode != st.st_ino or st.st_size < self.offset:
             # New or rewritten file: start again from its last FIRST_READ_BYTES.
             self.inode, self.records, self.partial, self.state = st.st_ino, deque(maxlen=KEEP_RECORDS), b"", None
+            self.meta = {}
             self.offset = max(0, st.st_size - FIRST_READ_BYTES)
             skip_first = self.offset > 0
         else:
@@ -409,9 +437,11 @@ class TranscriptTail:
                 lines = lines[1:]
             for raw in lines:
                 try:
-                    self.records.append(slim(json.loads(raw)))
+                    rec = slim(json.loads(raw))
                 except ValueError:
                     continue
+                self.records.append(rec)
+                self._note_meta(rec)
             self.state = None
         if self.state is None:
             self.state = turn_state(list(self.records))
@@ -424,15 +454,21 @@ def empty_state() -> dict:
 
 
 _TAILS: dict = {}
+_TAILS_LOCK = threading.Lock()
+
+
+def tail_of(path: Path) -> TranscriptTail:
+    key = str(path)
+    with _TAILS_LOCK:
+        tail = _TAILS.get(key)
+        if tail is None:
+            tail = _TAILS[key] = TranscriptTail(path)
+    return tail
 
 
 def cached_turn_state(path: Path) -> dict:
     """turn_state of a transcript, reading only what was appended since last time."""
-    key = str(path)
-    tail = _TAILS.get(key)
-    if tail is None:
-        tail = _TAILS[key] = TranscriptTail(path)
-    return tail.update()
+    return tail_of(path).update()
 
 
 # --------------------------------------------------------------------------- desktop sessions
@@ -512,6 +548,109 @@ def _session_from_desktop(data: dict, projects: Path, now: float, read_transcrip
     return s
 
 
+# --------------------------------------------------------------------------- terminal sessions
+
+# Terminal sessions have no app summary: a turn that ends on a question is the
+# clearest sign that Claude is waiting for you.
+TERMINAL_MAX_AGE_DAYS = 30
+STALL_S = 90
+
+
+_ENTRYPOINTS: dict = {}
+_ENTRY_RE = re.compile(rb'"entrypoint":\s*"([^"]+)"')
+
+
+def entrypoint_of(path: Path) -> str:
+    """Which program wrote a transcript, from its first lines (cached)."""
+    key = str(path)
+    if key not in _ENTRYPOINTS:
+        try:
+            with path.open("rb") as fh:
+                m = _ENTRY_RE.search(fh.read(256 * 1024))
+        except OSError:
+            m = None
+        _ENTRYPOINTS[key] = m.group(1).decode() if m else ""
+    return _ENTRYPOINTS[key]
+
+
+def _session_from_transcript(path: Path, now: float) -> Optional[Session]:
+    if entrypoint_of(path) == "claude-desktop":
+        return None  # a desktop session whose app record is gone (deleted): keep it hidden
+    tail = tail_of(path)
+    state = tail.update()
+    meta = dict(tail.meta)
+    if meta.get("entrypoint") == "claude-desktop":
+        return None  # a desktop session whose app record is gone (deleted): keep it hidden
+    if not state.get("last_ts"):
+        return None  # nothing said yet
+    cli_id = path.stem
+    folder = meta.get("cwd", "")
+    title = (meta.get("custom_title") or meta.get("summary") or
+             (_cut(meta["first_prompt"], 70) if meta.get("first_prompt") else "") or Path(folder).name or cli_id[:8])
+    s = Session(id=f"cli:{cli_id}", title=title, model=meta.get("model", ""), folder=folder,
+                branch=meta.get("branch", ""), source="terminal", transcript=str(path),
+                cli_session_ids=[cli_id])
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        mtime = 0.0
+    s.last_activity = _iso_to_unix(state["last_ts"])
+    s.background = [j for j in state["background"] if now - j["since"] < BACKGROUND_WINDOW_S]
+    s.said_first, s.said_last = first_and_last_sentence(state.get("said", ""))
+    if state["question"]:
+        s.state, s.needs = "waiting", state["question"]
+        s.waiting_since = s.last_activity
+    elif state["running"] and now - mtime < WORKING_WINDOW_S:
+        s.state = "working"
+        if state["last_prompt"]:
+            s.doing = f"«{state['last_prompt'][:140]}»"
+        if now - mtime > STALL_S:
+            s.needs = "No progress for a while: it may be waiting for your permission in the terminal"
+    elif s.background:
+        s.state = "background"
+    elif s.said_last.rstrip().endswith("?") or (not s.said_last and s.said_first.rstrip().endswith("?")):
+        s.state, s.needs = "waiting", s.said_last or s.said_first
+        s.waiting_since = s.last_activity
+    else:
+        s.state = "idle"
+    return s
+
+
+def load_terminal_sessions(projects: Optional[Path] = None, exclude: Iterable = (),
+                           now: Optional[float] = None, max_age_days: int = TERMINAL_MAX_AGE_DAYS) -> list:
+    """Sessions run with `claude` in a terminal (or any transcript the desktop app does not list)."""
+    projects = projects or projects_dir()
+    now = now if now is not None else time.time()
+    if not projects.is_dir():
+        return []
+    skip = set(exclude)
+    out = []
+    for path in projects.glob("*/*.jsonl"):
+        if path.stem in skip:
+            continue
+        try:
+            if now - path.stat().st_mtime > max_age_days * 86400:
+                continue
+        except OSError:
+            continue
+        s = _session_from_transcript(path, now)
+        if s:
+            out.append(s)
+    return out
+
+
+def load_all_sessions(include_archived: bool = False, read_transcripts: bool = True,
+                      now: Optional[float] = None) -> list:
+    """Desktop app sessions first, then terminal sessions it does not know about."""
+    desktop = load_desktop_sessions(include_archived=True, read_transcripts=read_transcripts, now=now)
+    known = {cli for s in desktop for cli in s.cli_session_ids if cli}
+    terminal = load_terminal_sessions(exclude=known, now=now)
+    everything = desktop + terminal
+    if not include_archived:
+        everything = [s for s in everything if not s.archived]
+    return sort_sessions(everything)
+
+
 def load_desktop_sessions(root: Optional[Path] = None, projects: Optional[Path] = None,
                           include_archived: bool = False, now: Optional[float] = None,
                           read_transcripts: bool = True) -> list:
@@ -576,7 +715,7 @@ def sort_sessions(items: Iterable[Session]) -> list:
 
 def snapshot(include_archived: bool = False, usage_index=None) -> dict:
     """Everything the page needs, as plain JSON."""
-    everything = load_desktop_sessions(include_archived=True)
+    everything = load_all_sessions(include_archived=True)
     sessions = [x for x in everything if include_archived or not x.archived]
     link_sessions(sessions)
     out = {

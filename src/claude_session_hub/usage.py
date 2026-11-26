@@ -298,7 +298,7 @@ def refresh_commits(index: "UsageIndex") -> dict:
     from .commits import CommitIndex
 
     # Only names, folders and transcript ids are needed here: skip reading transcripts.
-    everything = S.load_desktop_sessions(include_archived=True, read_transcripts=False)
+    everything = S.load_all_sessions(include_archived=True, read_transcripts=False)
     owners = {cli: s.id for s in everything for cli in s.cli_session_ids if cli}
     calls = index.totals(owners)["commit_calls"]
     index.commits = CommitIndex(index.clock).refresh(everything, calls)
