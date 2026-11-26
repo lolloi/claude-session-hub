@@ -344,15 +344,31 @@ def sort_sessions(items: Iterable[Session]) -> list:
     return sorted(items, key=lambda s: (STATE_ORDER.get(s.state, 9), -s.last_activity))
 
 
-def snapshot(include_archived: bool = False) -> dict:
+def snapshot(include_archived: bool = False, usage_index=None) -> dict:
     """Everything the page needs, as plain JSON."""
-    sessions = load_desktop_sessions(include_archived=include_archived)
-    return {
+    everything = load_desktop_sessions(include_archived=True)
+    sessions = [x for x in everything if include_archived or not x.archived]
+    out = {
         "generated_at": time.time(),
         "sources": {
             "desktop": str(desktop_sessions_dir() or ""),
             "projects": str(projects_dir()),
         },
-        "sessions": [s.to_dict() for s in sessions],
-        "waiting": [s.id for s in sessions if s.state == "waiting"],
+        "sessions": [x.to_dict() for x in sessions],
+        "waiting": [x.id for x in sessions if x.state == "waiting"],
+        "usage": None,
     }
+    if usage_index is not None:
+        owners = {cli: x.id for x in everything for cli in x.cli_session_ids if cli}
+        totals = usage_index.totals(owners)
+        names = {x.id: x.title for x in everything}
+        names.update({k: v for k, v in totals["names"].items() if k not in names})
+        for d in out["sessions"]:
+            d["tokens"] = totals["per_session"].get(d["id"], {})
+        out["usage"] = {
+            "ready": totals["ready"],
+            "scanned_at": totals["scanned_at"],
+            "days": totals["days"],
+            "names": names,
+        }
+    return out

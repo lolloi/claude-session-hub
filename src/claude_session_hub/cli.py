@@ -24,7 +24,11 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
 
     if args.json:
-        json.dump(sessions.snapshot(args.archived), sys.stdout, ensure_ascii=False, indent=2)
+        from .usage import UsageIndex
+
+        index = UsageIndex()
+        index.refresh()
+        json.dump(sessions.snapshot(args.archived, index), sys.stdout, ensure_ascii=False, indent=2)
         print()
         return 0
 

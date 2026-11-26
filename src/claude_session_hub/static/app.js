@@ -35,6 +35,64 @@ function ago(unix) {
   return d === 1 ? "1 day" : `${d} days`;
 }
 
+const COLORS = ["#ec6a9c", "#5b9dff", "#f5a524", "#3ecf8e", "#a78bfa", "#2dd4bf"];
+const OTHER = "#5c6370";
+
+function tokens(n) {
+  if (!n) return "0";
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + " B";
+  if (n >= 1e6) return (n >= 1e8 ? Math.round(n / 1e6) : (n / 1e6).toFixed(1)) + " M";
+  if (n >= 1e3) return Math.round(n / 1e3) + " k";
+  return String(n);
+}
+
+function sumOf(d) {
+  return Object.values(d.by_session).reduce((a, b) => a + b, 0);
+}
+
+function renderUsage(usage) {
+  const note = document.getElementById("usage-note");
+  if (!usage || !usage.ready) {
+    note.textContent = "Counting tokens… (the first count takes a few seconds)";
+    return;
+  }
+  const days = usage.days;
+  const totals = {};
+  for (const d of days) for (const [sid, n] of Object.entries(d.by_session)) totals[sid] = (totals[sid] || 0) + n;
+  const top = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, COLORS.length).map(([sid]) => sid);
+  const color = (sid) => { const i = top.indexOf(sid); return i < 0 ? OTHER : COLORS[i]; };
+  const max = Math.max(1, ...days.map(sumOf));
+  document.getElementById("chart").replaceChildren(...days.map((d, i) => {
+    const col = el("div", "col" + (i === days.length - 1 ? " today" : ""));
+    const stack = el("div", "stack");
+    stack.style.height = (sumOf(d) / max) * 100 + "%";
+    const parts = {};
+    for (const [sid, n] of Object.entries(d.by_session)) { const c = color(sid); parts[c] = (parts[c] || 0) + n; }
+    for (const c of [...COLORS, OTHER]) {
+      if (!parts[c]) continue;
+      const seg = el("i"); seg.style.flex = String(parts[c]); seg.style.background = c; stack.append(seg);
+    }
+    col.title = d.day + ": " + tokens(sumOf(d)) + " tokens";
+    col.append(stack, el("small", "", String(Number(d.day.slice(8, 10)))));
+    return col;
+  }));
+  const items = top.map((sid) => [usage.names[sid] || sid, color(sid)]);
+  if (Object.keys(totals).length > top.length) items.push(["others", OTHER]);
+  document.getElementById("legend").replaceChildren(...items.map(([name, c]) => {
+    const sp = el("span"); const sw = el("i"); sw.style.background = c; sp.append(sw, document.createTextNode(name)); return sp;
+  }));
+  document.getElementById("days-label").textContent = "· last " + days.length + " days";
+  const peak = days.reduce((a, b) => (sumOf(b) > sumOf(a) ? b : a));
+  note.textContent = "Peak: " + peak.day.slice(8, 10) + "/" + peak.day.slice(5, 7) + ", " + tokens(sumOf(peak)) + " tokens.";
+
+  const rows = Object.entries(days[days.length - 1].by_session).sort((a, b) => b[1] - a[1]);
+  document.getElementById("today").replaceChildren(...(rows.length ? rows : [["", 0]]).map(([sid, n]) => {
+    const tr = el("tr");
+    tr.append(el("td", "", sid ? usage.names[sid] || sid : "Nothing yet today"), el("td", "", sid ? tokens(n) : ""));
+    return tr;
+  }));
+}
+
 function shortPath(p) {
   return (p || "").replace(/^\/(Users|home)\/[^/]+/, "~");
 }
@@ -74,6 +132,18 @@ function renderCards(sessions) {
         c.append(el("div", "job", `Still running: ${job.what} · ${ago(job.since)} — not finished yet`));
       }
       const foot = el("div", "foot");
+      if (s.tokens && s.tokens.all) {
+        const stats = el("div", "stats");
+        const t = el("span"); t.append(el("b", "", tokens(s.tokens.today)), document.createTextNode(" tokens today"));
+        const w = el("span"); w.append(el("b", "", tokens(s.tokens.week)), document.createTextNode(" last 7 days"));
+        stats.append(t, w);
+        if (s.tokens.api_value >= 1) {
+          const v = el("span", "", "≈ $" + Math.round(s.tokens.api_value) + " at API prices");
+          v.title = "What this session would cost at pay-as-you-go API prices, as counted by Claude Code. On a Pro or Max plan you do not pay this.";
+          stats.append(v);
+        }
+        foot.append(stats);
+      }
       foot.append(el("span", "path", shortPath(s.folder)));
       if (s.branch) foot.append(el("span", "", s.branch));
       c.append(foot);
@@ -106,6 +176,7 @@ async function refresh() {
       `${sessions.length} sessions · ${active} active · read-only, local, free`;
     renderAlert(sessions);
     renderCards(sessions);
+    renderUsage(data.usage);
     notifyNew(sessions);
     const waiting = sessions.filter((s) => s.state === "waiting").length;
     document.title = waiting ? `(${waiting}) Claude Session Hub` : "Claude Session Hub";

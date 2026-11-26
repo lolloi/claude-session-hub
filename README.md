@@ -29,7 +29,14 @@ Options: `--port 4777`, `--no-open`, `--archived`, `--json` (print one snapshot 
 | Source | Where | Used for |
 |---|---|---|
 | Claude desktop app, Code sessions | `~/Library/Application Support/Claude/claude-code-sessions/` | title, model, folder, branch, summary of the last turn, "needs you" |
-| Claude Code transcripts | `~/.claude/projects/*/*.jsonl` (only the last 256 KB of each) | is a turn still running, is a question waiting for you |
+| Claude Code transcripts, end of each file | `~/.claude/projects/*/*.jsonl` (last 1 MB) | is a turn still running, is a question waiting for you, background jobs |
+| Claude Code transcripts, whole files | `~/.claude/projects/**/*.jsonl` (re-read only when they change) | tokens per session and per day |
+
+**Tokens.** Each answer is counted once, even when Claude Code writes it again into a resumed
+or forked transcript; sub-agents count toward their parent session. Most tokens are usually
+cache reads (Claude re-reading the conversation), which count much less toward plan limits than
+new input or output. The "≈ $ at API prices" figure is what Claude Code itself computes for the
+transcript; on a Pro or Max plan you do not pay it.
 
 States:
 
@@ -44,5 +51,5 @@ If something looks wrong, please open an issue.
 
 ## Status
 
-Early. Coming next: tokens per session and per day, the last handoff note of each session,
+Early. Coming next: the last handoff note of each session,
 commits each session landed on `main`, plan limits.

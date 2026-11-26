@@ -27,12 +27,27 @@
   </div>
 </section>
 
+<div class="layout">
 <main>
   <div class="cards" id="cards"></div>
   <p class="empty" id="empty" hidden>
     No Claude Code sessions found. Open a session in the Claude desktop app (Code tab) and it will show up here.
   </p>
 </main>
+<aside>
+  <section class="box">
+    <h3>Tokens per day <span class="muted" id="days-label"></span></h3>
+    <div class="chart" id="chart" role="img" aria-label="Tokens per day"></div>
+    <div class="legend" id="legend"></div>
+    <p class="fine" id="usage-note">Counting tokens…</p>
+  </section>
+  <section class="box">
+    <h3>Today</h3>
+    <table id="today"></table>
+    <p class="fine">Most tokens are Claude re-reading the conversation from its cache: they count less toward your limits than new text.</p>
+  </section>
+</aside>
+</div>
 
 <footer>Read-only · local · nothing leaves this computer</footer>
 <script src="/app.js"></script>
