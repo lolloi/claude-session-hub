@@ -491,7 +491,11 @@ def snapshot(include_archived: bool = False, usage_index=None) -> dict:
         "sessions": [x.to_dict() for x in sessions],
         "waiting": [x.id for x in sessions if x.state == "waiting"],
         "usage": None,
+        "limits": None,
     }
+    from .limits import read_limits
+
+    out["limits"] = read_limits()
     if usage_index is not None:
         owners = {cli: x.id for x in everything for cli in x.cli_session_ids if cli}
         totals = usage_index.totals(owners)

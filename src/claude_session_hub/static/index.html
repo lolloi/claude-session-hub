@@ -35,6 +35,15 @@
   </p>
 </main>
 <aside>
+  <section class="box" id="limits-box" hidden>
+    <h3>Plan limits</h3>
+    <div class="row"><span>5-hour window</span><b id="lim-5h"></b></div>
+    <div class="bar"><i id="bar-5h"></i></div>
+    <div class="row"><span>This week</span><b id="lim-week"></b></div>
+    <div class="bar"><i id="bar-week"></i></div>
+    <svg id="lim-trend" class="trend" viewBox="0 0 300 44" preserveAspectRatio="none" aria-label="Weekly use, last 14 days"></svg>
+    <p class="fine" id="lim-note"></p>
+  </section>
   <section class="box">
     <h3>Tokens per day <span class="muted" id="days-label"></span></h3>
     <div class="chart" id="chart" role="img" aria-label="Tokens per day"></div>

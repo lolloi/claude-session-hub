@@ -146,6 +146,56 @@ function renderCommits(commits, sessions) {
   note.textContent = bits.join(" ");
 }
 
+function setBar(id, barId, pct) {
+  const label = document.getElementById(id);
+  const bar = document.getElementById(barId);
+  if (pct === undefined || pct === null) {
+    label.textContent = "—";
+    bar.style.width = "0";
+    return;
+  }
+  label.textContent = pct + "%";
+  bar.style.width = Math.min(100, pct) + "%";
+  bar.className = pct >= 100 ? "full" : pct >= 80 ? "high" : "";
+}
+
+function renderLimits(lim) {
+  const box = document.getElementById("limits-box");
+  box.hidden = !lim;
+  if (!lim) return;
+  setBar("lim-5h", "bar-5h", lim.five_hours);
+  if (lim.five_hours_reset) document.getElementById("lim-5h").textContent = "reset since";
+  setBar("lim-week", "bar-week", lim.week);
+  const svg = document.getElementById("lim-trend");
+  const pts = lim.history.filter((h) => h.week !== null && h.week !== undefined);
+  const NS = "http://www.w3.org/2000/svg";
+  const parts = [];
+  for (const y of [0, 22, 44]) {
+    const ln = document.createElementNS(NS, "line");
+    ln.setAttribute("x1", "0"); ln.setAttribute("x2", "300"); ln.setAttribute("y1", y); ln.setAttribute("y2", y);
+    parts.push(ln);
+  }
+  if (pts.length > 1) {
+    const t0 = Date.now() / 1000 - 14 * 86400;
+    const span = 14 * 86400;
+    const line = document.createElementNS(NS, "polyline");
+    line.setAttribute("points", pts.map((h) => {
+      const x = ((h.t - t0) / span) * 300;
+      const y = 44 - (Math.min(100, h.week) / 100) * 42 - 1;
+      return x.toFixed(1) + "," + y.toFixed(1);
+    }).join(" "));
+    const title = document.createElementNS(NS, "title");
+    title.textContent = "Weekly use, last 14 days (each point is a reading of the Claude app)";
+    line.append(title);
+    parts.push(line);
+  }
+  svg.replaceChildren(...parts);
+  const bits = ["Read by the Claude app " + (Date.now() / 1000 - lim.read_at < 60 ? "just now" : ago(lim.read_at) + " ago") +
+                " (" + when(lim.read_at) + "). It checks only now and then."];
+  if (lim.extra !== undefined && lim.extra !== null) bits.push("Extra usage: " + lim.extra + "%.");
+  document.getElementById("lim-note").textContent = bits.join(" ");
+}
+
 function shortPath(p) {
   return (p || "").replace(/^\/(Users|home)\/[^/]+/, "~");
 }
@@ -252,6 +302,7 @@ async function refresh() {
       `${sessions.length} sessions · ${active} active · read-only, local, free`;
     renderAlert(sessions);
     renderCards(sessions);
+    renderLimits(data.limits);
     renderUsage(data.usage);
     renderCommits(data.commits, sessions);
     notifyNew(sessions);

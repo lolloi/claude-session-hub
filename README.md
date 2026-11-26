@@ -32,6 +32,7 @@ Options: `--port 4777`, `--no-open`, `--archived`, `--json` (print one snapshot 
 | Claude Code transcripts, end of each file | `~/.claude/projects/*/*.jsonl` (last 16 MB the first time, then only new lines) | is a turn still running, is a question waiting for you, background jobs |
 | Claude Code transcripts, whole files | `~/.claude/projects/**/*.jsonl` (re-read only when they change) | tokens per session and per day |
 | Git history of each session's repository | reflogs of its worktrees and `git log <main branch>` (read-only git commands) | commits each session landed on the main branch |
+| Plan usage seen by the desktop app | `~/Library/Application Support/Claude/plan-usage-history.json` | 5-hour and weekly plan limits |
 | Shared notes of Code sessions | `~/Library/Application Support/Claude/side-session-notes/` | each session's handoff note |
 
 **Handoff notes.** A session's note is the note-like Markdown file it wrote most often: any `.md`
@@ -64,4 +65,8 @@ reflog of the worktree it works in, then matches the commits on the main branch 
 several sessions share one checkout, a commit goes to the session that ran `git commit` there just
 before. Merge commits are not counted.
 
-Early. Coming next: plan limits.
+**Plan limits.** The desktop app saves the share of your plan used in the 5-hour and weekly
+windows only now and then, so the page always says when the reading was taken. A 5-hour value read
+more than 5 hours ago is not shown: that window has reset since. Nothing is fetched from the network.
+
+Early. Ideas welcome.
