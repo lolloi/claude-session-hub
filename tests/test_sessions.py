@@ -145,6 +145,37 @@ class DesktopSessionTests(unittest.TestCase):
         self.assertEqual(s.state, "background")
         self.assertEqual(s.background[0]["what"], "Run the test suite")
 
+    def test_question_in_next_step_box_beats_background_suite(self):
+        # The session asked "Build it like this?" and keeps running tests:
+        # it is waiting for you, not just running checks.
+        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        wrap = {"type": "tool_use", "id": "w1", "name": "mcp__ccd_turn__wrap_up",
+                "input": {"recap": "Preview ready.", "ask": "Build it like this?"}}
+        self.add("local_1", "Asking",
+                 [bg_call("t1", ts=now_iso), tool_result("t1", "Command running in background with ID: b1."),
+                  assistant("tool_use", [wrap], now_iso), tool_result("w1", "shown"), assistant("end_turn", ts=now_iso)],
+                 postTurnSummary={"status_category": "review_ready", "status_detail": "waiting on suite"})
+        s = self.load()["Asking"]
+        self.assertEqual(s.state, "waiting")
+        self.assertEqual(s.needs, "Build it like this?")
+        self.assertEqual(len(s.background), 1)
+
+    def test_answered_question_is_not_waiting(self):
+        wrap = {"type": "tool_use", "id": "w1", "name": "mcp__ccd_turn__wrap_up", "input": {"ask": "Go?"}}
+        answer = user("Yes, go")
+        answer["origin"] = {"kind": "human"}
+        notice_msg = user("<task-notification>done</task-notification>")
+        notice_msg["origin"] = {"kind": "task-notification"}
+        self.add("local_1", "Answered",
+                 [assistant("tool_use", [wrap]), tool_result("w1", "shown"), assistant("end_turn"), answer,
+                  assistant("end_turn")])
+        self.add("local_2", "Notice only",
+                 [assistant("tool_use", [wrap]), tool_result("w1", "shown"), assistant("end_turn"), notice_msg,
+                  assistant("end_turn")])
+        got = self.load()
+        self.assertEqual(got["Answered"].state, "idle")
+        self.assertEqual(got["Notice only"].state, "waiting")
+
     def test_very_old_background_job_is_ignored(self):
         self.add("local_1", "Server",
                  [bg_call("t1", ts="2020-01-01T10:00:00Z"), assistant("end_turn")],

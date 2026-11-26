@@ -35,7 +35,8 @@ function ago(unix) {
   return d === 1 ? "1 day" : `${d} days`;
 }
 
-const COLORS = ["#ec6a9c", "#5b9dff", "#f5a524", "#3ecf8e", "#a78bfa", "#2dd4bf"];
+// Five hues far apart on the colour wheel, readable on dark and light backgrounds.
+const COLORS = ["#4c8dff", "#ff9f1c", "#2ec27e", "#f0476b", "#c58cff"];
 const OTHER = "#5c6370";
 
 function tokens(n) {
@@ -70,7 +71,10 @@ function renderUsage(usage) {
     for (const [sid, n] of Object.entries(d.by_session)) { const c = color(sid); parts[c] = (parts[c] || 0) + n; }
     for (const c of [...COLORS, OTHER]) {
       if (!parts[c]) continue;
-      const seg = el("i"); seg.style.flex = String(parts[c]); seg.style.background = c; stack.append(seg);
+      const seg = el("i"); seg.style.flex = String(parts[c]); seg.style.background = c;
+      const who = c === OTHER ? "others" : (usage.names[top[COLORS.indexOf(c)]] || "");
+      seg.title = who + ": " + tokens(parts[c]) + " tokens on " + d.day;
+      stack.append(seg);
     }
     col.title = d.day + ": " + tokens(sumOf(d)) + " tokens";
     col.append(stack, el("small", "", String(Number(d.day.slice(8, 10)))));

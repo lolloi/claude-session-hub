@@ -137,7 +137,7 @@ def turn_state(records: list) -> dict:
     """
     convo = [r for r in records if r.get("type") in ("user", "assistant") and not r.get("isSidechain")]
     result = {"running": False, "question": "", "last_prompt": "", "last_ts": "",
-              "background": background_jobs(records)}
+              "background": background_jobs(records), "ask": open_ask(records)}
     for r in reversed(records):
         if r.get("type") == "last-prompt" and r.get("lastPrompt"):
             result["last_prompt"] = r["lastPrompt"]
@@ -163,6 +163,40 @@ def turn_state(records: list) -> dict:
         if "[Request interrupted by user" not in text:
             result["running"] = True
     return result
+
+
+def is_human_prompt(r: dict) -> bool:
+    """A message you typed (or a button you clicked), not a tool result or an automatic notice."""
+    if r.get("type") != "user" or r.get("isSidechain") or r.get("isMeta"):
+        return False
+    origin = r.get("origin")
+    if isinstance(origin, dict) and origin.get("kind"):
+        return origin.get("kind") == "human"
+    content = (r.get("message") or {}).get("content")
+    if isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
+        return False
+    text = _text_of(content).lstrip()
+    return bool(text) and not text.startswith("<")
+
+
+def open_ask(records: list) -> str:
+    """The question Claude asked you at the end of a turn and you have not answered yet.
+
+    In the Claude desktop app a session closes its turn with a "next step" box
+    (the ``wrap_up`` tool); when that box has an ``ask``, the session is waiting
+    for you even if it keeps running tests in the background.
+    """
+    ask = ""
+    for r in records:
+        if is_human_prompt(r):
+            ask = ""
+            continue
+        if r.get("type") != "assistant" or r.get("isSidechain"):
+            continue
+        for c in (r.get("message") or {}).get("content") or []:
+            if isinstance(c, dict) and c.get("type") == "tool_use" and str(c.get("name", "")).endswith("wrap_up"):
+                ask = str((c.get("input") or {}).get("ask") or "").strip()
+    return ask
 
 
 _NOTICE_IDS = re.compile(r"<(tool-use-id|task-id)>([^<]+)</\1>")
@@ -236,7 +270,7 @@ def cached_turn_state(path: Path) -> dict:
     try:
         st = path.stat()
     except OSError:
-        return {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": []}
+        return {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": [], "ask": ""}
     key = str(path)
     stamp = (st.st_mtime_ns, st.st_size)
     hit = _CACHE.get(key)
@@ -281,7 +315,7 @@ def _session_from_desktop(data: dict, projects: Path, now: float) -> Session:
     summary_is_current = data.get("postTurnSummaryFor") == data.get("lastAssistantUuid")
 
     path = find_transcript(cli_id, projects)
-    tail = {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": []}
+    tail = {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": [], "ask": ""}
     mtime = 0.0
     if path:
         s.transcript = str(path)
@@ -293,6 +327,11 @@ def _session_from_desktop(data: dict, projects: Path, now: float) -> Session:
     if tail["question"]:
         s.state, s.needs = "waiting", tail["question"]
         s.waiting_since = _iso_to_unix(tail["last_ts"]) or mtime
+    elif tail.get("ask"):
+        # A question for you beats everything else: the session may still be
+        # running tests, but it cannot go on with your request without you.
+        s.state, s.needs = "waiting", tail["ask"]
+        s.waiting_since = s.last_activity
     elif tail["running"] and now - mtime < WORKING_WINDOW_S:
         s.state = "working"
         if tail["last_prompt"]:
