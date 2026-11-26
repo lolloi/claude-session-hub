@@ -92,3 +92,7 @@ dialog{margin:auto}
 .trend{width:100%;height:44px;display:block;margin-top:2px}
 .trend polyline{fill:none;stroke:var(--blue);stroke-width:1.6;vector-effect:non-scaling-stroke}
 .trend line{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+
+.said{font-size:12.5px;color:var(--mut);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.goto{font-size:12.5px;font-weight:600;color:var(--amber)}
+.alert .goto{font-weight:600}

@@ -211,7 +211,9 @@ function renderAlert(sessions) {
   ul.replaceChildren(
     ...waiting.map((s) => {
       const li = el("li");
-      li.append(el("span", "", `${s.title} — «${s.needs}» `), el("span", "when", `· ${ago(s.waiting_since || s.last_activity)}`));
+      li.append(el("span", "", `${s.title} — «${s.needs}» `));
+      if (s.points_to) li.append(el("span", "goto", "→ answer in " + s.points_to + " "));
+      li.append(el("span", "when", `· ${ago(s.waiting_since || s.last_activity)}`));
       return li;
     })
   );
@@ -229,8 +231,17 @@ function renderCards(sessions) {
       const label = s.state === "idle" ? `Idle · ${ago(s.last_activity)}` : STATE_LABEL[s.state];
       top.append(el("span", `pill p-${s.state}`, label));
       c.append(top);
-      if (s.doing) c.append(el("div", "doing", s.doing));
-      if (s.needs && s.state === "waiting" && s.needs !== s.doing) c.append(el("div", "needs", `Needs you: ${s.needs}`));
+      // In its own words when the turn is over; the app's short summary stays as a tooltip.
+      const own = s.state !== "working" && s.said_first;
+      const doing = el("div", "doing", own ? s.said_first : s.doing);
+      if (own && s.doing) doing.title = "Claude app summary: " + s.doing;
+      if (own || s.doing) c.append(doing);
+      if (s.state === "waiting" && s.needs && s.needs !== doing.textContent) {
+        c.append(el("div", "needs", "Needs you: " + s.needs));
+      } else if (own && s.said_last) {
+        c.append(el("div", "said", s.said_last));
+      }
+      if (s.points_to) c.append(el("div", "goto", "→ Answer in the " + s.points_to + " window, not here"));
       if (s.note) {
         const n = el("button", "note");
         n.type = "button";

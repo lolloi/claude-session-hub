@@ -86,6 +86,9 @@ class Session:
     waiting_since: float = 0.0          # unix seconds, when state is waiting/review
     transcript: str = ""
     background: list = field(default_factory=list)  # [{"what": str, "since": unix}]
+    said_first: str = ""                # first sentence of its last message to you
+    said_last: str = ""                 # last sentence of that message (often the question)
+    points_to: str = ""                 # another session this one sends you to ("go to Evolution")
     cli_session_ids: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -188,7 +191,8 @@ def turn_state(records: list) -> dict:
     """
     convo = [r for r in records if r.get("type") in ("user", "assistant") and not r.get("isSidechain")]
     result = {"running": False, "question": "", "last_prompt": "", "last_ts": "",
-              "background": background_jobs(records), "ask": open_ask(records)}
+              "background": background_jobs(records), "ask": open_ask(records),
+              "said": last_message(records)}
     for r in reversed(records):
         if r.get("type") == "last-prompt" and r.get("lastPrompt"):
             result["last_prompt"] = r["lastPrompt"]
@@ -228,6 +232,60 @@ def is_human_prompt(r: dict) -> bool:
         return False
     text = _text_of(content).lstrip()
     return bool(text) and not text.startswith("<")
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+(?=[\"«“(*_A-ZÀ-ÖØ-Þ0-9])")
+_LINKS_ONLY = re.compile(r"^(sources?|fonti|links?)\s*:", re.I)
+
+
+def plain(text: str) -> str:
+    """Markdown to one plain line: no bold, code marks, links or list bullets."""
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\*\*|__|`", "", text)
+    text = re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", text, flags=re.M)
+    text = re.sub(r"^#+\s*", "", text, flags=re.M)
+    return " ".join(text.split())
+
+
+def _cut(text: str, n: int = 220) -> str:
+    return text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + "…"
+
+
+def first_and_last_sentence(message: str) -> tuple:
+    paras = [p.strip() for p in re.split(r"\n\s*\n", message or "") if p.strip()]
+    # Drop trailing lists of sources or links: they are not what the session wants from you.
+    while paras and (_LINKS_ONLY.match(plain(paras[-1])) or all(
+            ln.strip().startswith(("-", "*", "http")) and "](" in ln for ln in paras[-1].splitlines())):
+        paras.pop()
+    if not paras:
+        return "", ""
+    first_par, last_par = plain(paras[0]), plain(paras[-1])
+    first = _SENTENCE_END.split(first_par)[0] if first_par else ""
+    last_parts = _SENTENCE_END.split(last_par) if last_par else []
+    last = last_parts[-1] if last_parts else ""
+    if last == first or (len(paras) == 1 and len(last_parts) == 1):
+        last = ""
+    return _cut(first), _cut(last)
+
+
+def last_message(records: list) -> str:
+    """The text Claude wrote at the end of its last finished turn."""
+    latest, final = "", ""
+    for r in records:
+        if r.get("type") != "assistant" or r.get("isSidechain"):
+            if is_human_prompt(r):
+                latest = ""
+            continue
+        msg = r.get("message") or {}
+        texts = [c.get("text", "") for c in msg.get("content") or []
+                 if isinstance(c, dict) and c.get("type") == "text" and c.get("text", "").strip()]
+        if texts:
+            latest = texts[-1]
+        elif any(isinstance(c, dict) and c.get("type") == "tool_use" for c in msg.get("content") or []):
+            latest = latest  # tool calls between texts keep the latest text
+        if msg.get("stop_reason") == "end_turn" and latest:
+            final = latest
+    return final
 
 
 def open_ask(records: list) -> str:
@@ -361,7 +419,8 @@ class TranscriptTail:
 
 
 def empty_state() -> dict:
-    return {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": [], "ask": ""}
+    return {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": [], "ask": "",
+            "said": ""}
 
 
 _TAILS: dict = {}
@@ -410,7 +469,7 @@ def _session_from_desktop(data: dict, projects: Path, now: float, read_transcrip
     summary_is_current = data.get("postTurnSummaryFor") == data.get("lastAssistantUuid")
 
     path = find_transcript(cli_id, projects) if read_transcripts else None
-    tail = {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": [], "ask": ""}
+    tail = empty_state()
     mtime = 0.0
     if path:
         s.transcript = str(path)
@@ -418,6 +477,7 @@ def _session_from_desktop(data: dict, projects: Path, now: float, read_transcrip
         tail = cached_turn_state(path)
         s.last_activity = max(s.last_activity, mtime)
     s.background = [j for j in tail["background"] if now - j["since"] < BACKGROUND_WINDOW_S]
+    s.said_first, s.said_last = first_and_last_sentence(tail.get("said", ""))
 
     if tail["question"]:
         s.state, s.needs = "waiting", tail["question"]
@@ -439,7 +499,8 @@ def _session_from_desktop(data: dict, projects: Path, now: float, read_transcrip
         s.state, s.needs = "waiting", "Stopped and waiting for you"
         s.waiting_since = s.last_activity
     elif summary_is_current and (category == "blocked" or needs):
-        s.state, s.needs = "waiting", needs or s.doing
+        # Prefer the session's own words (its last sentence) to the app's short summary.
+        s.state, s.needs = "waiting", s.said_last or needs or s.doing
         s.waiting_since = s.last_activity
     elif summary_is_current and category == "review_ready":
         s.state, s.needs = "review", s.doing
@@ -472,6 +533,38 @@ def load_desktop_sessions(root: Optional[Path] = None, projects: Optional[Path] 
     return sort_sessions(sessions.values())
 
 
+_POINTER_WORDS = re.compile(r"\b(finestra|window|sessione|session|scheda|tab|chat|in|nella|to)\b", re.I)
+
+
+def short_names(sessions: list) -> dict:
+    """Session id -> the words that tell it apart ("Shop Backend" -> "Backend")."""
+    from collections import Counter
+
+    common = Counter(w.lower() for s in sessions for w in set(s.title.split()))
+    out = {}
+    for s in sessions:
+        words = [w for w in s.title.split() if common[w.lower()] < 3 and len(w) > 2]
+        out[s.id] = " ".join(words) if words else s.title
+    return out
+
+
+def link_sessions(sessions: list) -> None:
+    """When a session tells you to answer in another session's window, say which one."""
+    names = short_names(sessions)
+    for s in sessions:
+        text = " ".join(x for x in (s.needs, s.said_last) if x)
+        if not text or not _POINTER_WORDS.search(text):
+            continue
+        for other in sessions:
+            if other.id == s.id:
+                continue
+            short = names[other.id]
+            pattern = r"\b(" + re.escape(other.title) + "|" + re.escape(short) + r")\b"
+            if re.search(pattern, text, re.I):
+                s.points_to = other.title
+                break
+
+
 STATE_ORDER = {"waiting": 0, "review": 1, "working": 2, "background": 3, "idle": 4}
 
 
@@ -483,6 +576,7 @@ def snapshot(include_archived: bool = False, usage_index=None) -> dict:
     """Everything the page needs, as plain JSON."""
     everything = load_desktop_sessions(include_archived=True)
     sessions = [x for x in everything if include_archived or not x.archived]
+    link_sessions(sessions)
     out = {
         "generated_at": time.time(),
         "sources": {

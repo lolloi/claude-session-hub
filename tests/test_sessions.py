@@ -93,6 +93,34 @@ class BackgroundJobTests(unittest.TestCase):
         self.assertEqual(S.background_jobs([call, tool_result("t1", "a b c")]), [])
 
 
+class OwnWordsTests(unittest.TestCase):
+    def test_first_and_last_sentence(self):
+        msg = ("Ho controllato il primo pezzo dell'arbitro: è su **main** e i test passano. "
+               "L'ho segnato nella roadmap. Il secondo pezzo aspetta il tuo via nella finestra di Evolution.\n\n"
+               "Fonti:\n- [Pagina](https://example.com)")
+        first, last = S.first_and_last_sentence(msg)
+        self.assertEqual(first, "Ho controllato il primo pezzo dell'arbitro: è su main e i test passano.")
+        self.assertEqual(last, "Il secondo pezzo aspetta il tuo via nella finestra di Evolution.")
+
+    def test_single_sentence_has_no_last(self):
+        self.assertEqual(S.first_and_last_sentence("Fatto."), ("Fatto.", ""))
+
+    def test_last_message_of_finished_turn(self):
+        recs = [user("go"), assistant("tool_use", [{"type": "text", "text": "Ora scrivo il codice."},
+                                                   {"type": "tool_use", "id": "t", "name": "Bash", "input": {}}]),
+                tool_result("t", "ok"), assistant("end_turn", [{"type": "text", "text": "Fatto. Vuoi altro?"}])]
+        self.assertEqual(S.last_message(recs), "Fatto. Vuoi altro?")
+
+    def test_points_to_other_session(self):
+        a = S.Session(id="a", title="Shop Planning", needs="Il secondo pezzo aspetta il tuo via nella finestra di Evolution.")
+        b = S.Session(id="b", title="Shop Backend")
+        c = S.Session(id="c", title="Shop Tests", needs="Rispondi qui.")
+        d = S.Session(id="d", title="Shop Design")
+        S.link_sessions([a, b, c, d])
+        self.assertEqual(a.points_to, "Shop Backend")
+        self.assertEqual(c.points_to, "")
+
+
 class DesktopSessionTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
