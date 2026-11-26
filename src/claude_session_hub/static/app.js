@@ -302,7 +302,8 @@ function card(s) {
         foot.append(stats);
       }
       foot.append(el("span", "path", shortPath(s.folder)));
-      if (s.branch) foot.append(el("span", "", s.branch));
+      // Claude Code writes "HEAD" as the branch of a folder with no git branch: not worth showing.
+      if (s.branch && s.branch !== "HEAD") foot.append(el("span", "", s.branch));
       c.append(foot);
       return c;
 }
