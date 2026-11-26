@@ -6,12 +6,14 @@ is often copied into a new transcript when a session is resumed or forked, so
 answers are counted once by their message id.
 
 Reading every transcript takes a few seconds, so the scan runs in a background
-thread and only re-reads files that changed.
+thread, reads only what was appended to a file since the last scan, and keeps
+its results in a small cache file so the page has numbers as soon as it opens.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -42,64 +44,94 @@ def owner_of(path: Path, root: Path) -> str:
     return Path(rel[-1]).stem
 
 
-def scan_file(path: Path) -> dict:
-    """Answers in one transcript: {"msgs": [(id, unix_ts, model, (in,out,cr,cw))], "title", "cost", "cwd"}."""
-    msgs, seen, note_refs, commit_calls = [], set(), [], []
-    title, cost, cwd = "", None, ""
+def empty_scan() -> dict:
+    return {"msgs": [], "title": "", "cost": None, "cwd": "", "note_refs": [], "commit_calls": [], "offset": 0}
+
+
+def scan_file(path: Path, prev: Optional[dict] = None) -> dict:
+    """Answers and other facts in one transcript.
+
+    ``prev`` is the result of an earlier scan of the same file: only the bytes
+    written after it are read. Returns {"msgs": [(id, unix_ts, model, [in, out,
+    cache_read, cache_write])], "title", "cost", "cwd", "note_refs",
+    "commit_calls", "offset"}.
+    """
     try:
-        fh = path.open("r", encoding="utf-8", errors="replace")
+        size = path.stat().st_size
     except OSError:
-        return {"msgs": msgs, "title": title, "cost": cost, "cwd": cwd, "note_refs": note_refs,
-                "commit_calls": commit_calls}
-    with fh:
-        for line in fh:
-            if '"tool_use"' in line and "git" in line and " commit" in line and '"Bash"' in line:
-                try:
-                    d = json.loads(line)
-                except ValueError:
-                    d = {}
-                if d.get("type") == "assistant" and not d.get("isSidechain"):
-                    for c in (d.get("message") or {}).get("content") or []:
-                        if (isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "Bash"
-                                and GIT_COMMIT.search(str((c.get("input") or {}).get("command", "")))):
-                            commit_calls.append((S._iso_to_unix(d.get("timestamp", "")), d.get("cwd", "")))
-            if '"tool_use"' in line and '.md' in line:
-                try:
-                    d = json.loads(line)
-                except ValueError:
-                    d = {}
-                if d.get("type") == "assistant" and not d.get("isSidechain"):
-                    for c in (d.get("message") or {}).get("content") or []:
-                        if isinstance(c, dict) and c.get("type") == "tool_use":
-                            note_refs.extend(refs_from_tool_use(c.get("name", ""), c.get("input") or {}))
-            if '"usage"' in line:
-                try:
-                    d = json.loads(line)
-                except ValueError:
-                    continue
-                if d.get("type") != "assistant":
-                    continue
-                m = d.get("message") or {}
-                mid = m.get("id")
-                u = m.get("usage") or {}
-                if not mid or mid in seen or not u:
-                    continue
-                seen.add(mid)
-                ts = S._iso_to_unix(d.get("timestamp", ""))
-                msgs.append((mid, ts, m.get("model", ""), tuple(int(u.get(USAGE_KEYS[k]) or 0) for k in KINDS)))
-                if not cwd:
-                    cwd = d.get("cwd", "")
-            elif '"custom-title"' in line or '"cost-state"' in line:
-                try:
-                    d = json.loads(line)
-                except ValueError:
-                    continue
-                if d.get("type") == "custom-title":
-                    title = d.get("customTitle") or title
-                elif d.get("type") == "cost-state":
-                    cost = d.get("totalCostUSD", cost)
-    return {"msgs": msgs, "title": title, "cost": cost, "cwd": cwd, "note_refs": note_refs,
-            "commit_calls": commit_calls}
+        return prev or empty_scan()
+    if prev is None or size < prev.get("offset", 0):
+        prev = empty_scan()
+    out = {k: (list(v) if isinstance(v, list) else v) for k, v in prev.items()}
+    if size == out["offset"]:
+        return out
+    try:
+        with path.open("rb") as fh:
+            fh.seek(out["offset"])
+            data = fh.read()
+    except OSError:
+        return out
+    end = data.rfind(b"\n")
+    if end < 0:
+        return out  # no complete line yet
+    out["offset"] += end + 1
+    seen = {m[0] for m in out["msgs"]}
+    for raw in data[:end].split(b"\n"):
+        line = raw.decode("utf-8", errors="replace")
+        if '"tool_use"' in line and "git" in line and " commit" in line and '"Bash"' in line:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                d = {}
+            if d.get("type") == "assistant" and not d.get("isSidechain"):
+                for c in (d.get("message") or {}).get("content") or []:
+                    if (isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "Bash"
+                            and GIT_COMMIT.search(str((c.get("input") or {}).get("command", "")))):
+                        out["commit_calls"].append([S._iso_to_unix(d.get("timestamp", "")), d.get("cwd", "")])
+        if '"tool_use"' in line and '.md' in line:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                d = {}
+            if d.get("type") == "assistant" and not d.get("isSidechain"):
+                for c in (d.get("message") or {}).get("content") or []:
+                    if isinstance(c, dict) and c.get("type") == "tool_use":
+                        out["note_refs"].extend(refs_from_tool_use(c.get("name", ""), c.get("input") or {}))
+        if '"usage"' in line:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if d.get("type") != "assistant":
+                continue
+            m = d.get("message") or {}
+            mid = m.get("id")
+            u = m.get("usage") or {}
+            if not mid or mid in seen or not u:
+                continue
+            seen.add(mid)
+            ts = S._iso_to_unix(d.get("timestamp", ""))
+            out["msgs"].append([mid, ts, m.get("model", ""), [int(u.get(USAGE_KEYS[k]) or 0) for k in KINDS]])
+            if not out["cwd"]:
+                out["cwd"] = d.get("cwd", "")
+        elif '"custom-title"' in line or '"cost-state"' in line:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if d.get("type") == "custom-title":
+                out["title"] = d.get("customTitle") or out["title"]
+            elif d.get("type") == "cost-state":
+                out["cost"] = d.get("totalCostUSD", out["cost"])
+    return out
+
+
+def cache_file() -> Path:
+    env = os.environ.get("CLAUDE_SESSION_HUB_CACHE")
+    if env:
+        return Path(env).expanduser()
+    base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    return base / "claude-session-hub" / "usage-v1.json"
 
 
 def day_of(ts: float) -> str:
@@ -109,8 +141,10 @@ def day_of(ts: float) -> str:
 class UsageIndex:
     """Keeps per-file scans in memory and adds them up per session and per day."""
 
-    def __init__(self, root: Optional[Path] = None, clock: Callable[[], float] = time.time):
+    def __init__(self, root: Optional[Path] = None, clock: Callable[[], float] = time.time,
+                 cache: Optional[Path] = None):
         self.root = root or S.projects_dir()
+        self.cache = cache
         self.clock = clock
         self.files: Dict[str, tuple] = {}   # path -> ((mtime_ns, size), scan)
         self.lock = threading.Lock()
@@ -118,11 +152,12 @@ class UsageIndex:
         self.last_scan = 0.0
         self.commits: dict = {}
 
-    def refresh(self) -> None:
+    def refresh(self) -> bool:
+        """Rescan; returns True when something changed."""
         if not self.root.is_dir():
             self.ready = True
-            return
-        found = {}
+            return False
+        found, changed = {}, False
         for path in self.root.glob("**/*.jsonl"):
             try:
                 st = path.stat()
@@ -131,11 +166,54 @@ class UsageIndex:
             key = str(path)
             stamp = (st.st_mtime_ns, st.st_size)
             old = self.files.get(key)
-            found[key] = old if old and old[0] == stamp else (stamp, scan_file(path))
+            if old and tuple(old[0]) == stamp:
+                found[key] = old
+            else:
+                found[key] = (stamp, scan_file(path, old[1] if old else None))
+                changed = True
+        changed = changed or len(found) != len(self.files)
         with self.lock:
             self.files = found
             self.ready = True
             self.last_scan = self.clock()
+        if changed and self.cache:
+            self.save()
+        return changed
+
+    def save(self) -> None:
+        """Write the per-file results to the cache (outside Claude's folders)."""
+        with self.lock:
+            data = {"version": 1, "root": str(self.root),
+                    "files": {k: {"stamp": list(stamp), "scan": scan} for k, (stamp, scan) in self.files.items()}}
+        try:
+            self.cache.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.cache.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+            os.replace(tmp, self.cache)
+        except OSError:
+            pass
+
+    def load(self) -> bool:
+        """Start from the cache, if there is one for the same folder."""
+        if not self.cache:
+            return False
+        try:
+            data = json.loads(self.cache.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        if data.get("version") != 1 or data.get("root") != str(self.root):
+            return False
+        files = {}
+        for k, v in (data.get("files") or {}).items():
+            try:
+                files[k] = (tuple(v["stamp"]), v["scan"])
+            except (KeyError, TypeError):
+                continue
+        with self.lock:
+            self.files = files
+            self.ready = bool(files)
+            self.last_scan = self.clock()
+        return bool(files)
 
     def totals(self, owner_to_session: Dict[str, str], days: int = 14) -> dict:
         """Add everything up.
@@ -201,6 +279,11 @@ class Scanner(threading.Thread):
         self.every = every
 
     def run(self):
+        try:
+            if self.index.load():
+                refresh_commits(self.index)  # numbers from the cache right away
+        except Exception:
+            pass
         while True:
             try:
                 self.index.refresh()
@@ -214,7 +297,8 @@ def refresh_commits(index: "UsageIndex") -> dict:
     """Recount which session landed which commit on main (runs after a token scan)."""
     from .commits import CommitIndex
 
-    everything = S.load_desktop_sessions(include_archived=True)
+    # Only names, folders and transcript ids are needed here: skip reading transcripts.
+    everything = S.load_desktop_sessions(include_archived=True, read_transcripts=False)
     owners = {cli: s.id for s in everything for cli in s.cli_session_ids if cli}
     calls = index.totals(owners)["commit_calls"]
     index.commits = CommitIndex(index.clock).refresh(everything, calls)

@@ -89,5 +89,48 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(idx.totals({"cli1": "S"})["per_session"]["S"]["today"], 222)
 
 
+class IncrementalAndCacheTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "projects"
+        self.cache = Path(self.tmp.name) / "cache" / "usage.json"
+        self.path = self.root / "p" / "cli1.jsonl"
+        write(self.path, [answer("m1", iso())])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_only_new_lines_are_read(self):
+        first = scan_file(self.path)
+        with self.path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(answer("m2", iso())) + "\n")
+            fh.write('{"type": "assistant", "half a line')  # still being written
+        second = scan_file(self.path, first)
+        self.assertEqual([m[0] for m in second["msgs"]], ["m1", "m2"])
+        self.assertLess(second["offset"], self.path.stat().st_size)
+
+    def test_rewritten_file_is_read_again(self):
+        first = scan_file(self.path)
+        write(self.path, [answer("m9", iso())])
+        self.path.write_text("", encoding="utf-8")
+        write(self.path, [answer("m9", iso())])
+        self.assertEqual([m[0] for m in scan_file(self.path, {**first, "offset": 10**9})["msgs"]], ["m9"])
+
+    def test_cache_round_trip(self):
+        idx = UsageIndex(self.root, clock=lambda: NOW, cache=self.cache)
+        idx.refresh()
+        self.assertTrue(self.cache.is_file())
+        fresh = UsageIndex(self.root, clock=lambda: NOW, cache=self.cache)
+        self.assertTrue(fresh.load())
+        self.assertEqual(fresh.totals({"cli1": "S"})["per_session"]["S"]["today"], 111)
+        # Nothing changed on disk: the next refresh reads nothing new.
+        self.assertFalse(fresh.refresh())
+
+    def test_cache_for_another_folder_is_ignored(self):
+        UsageIndex(self.root, clock=lambda: NOW, cache=self.cache).refresh()
+        other = UsageIndex(Path(self.tmp.name) / "elsewhere", clock=lambda: NOW, cache=self.cache)
+        self.assertFalse(other.load())
+
+
 if __name__ == "__main__":
     unittest.main()

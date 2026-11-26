@@ -10,6 +10,7 @@ and can send you a notification when a session needs you.
 - **Read-only.** It only reads files Claude already writes on your computer. It never writes to them.
 - **Local.** The page is served on `127.0.0.1`. Nothing is sent anywhere.
 - **Free and dependency-free.** Plain Python 3.9+, no packages to install, no API calls.
+- **Writes only its own cache**, `~/.cache/claude-session-hub/usage-v1.json` (token counts per transcript, so the page has numbers as soon as it opens). Delete it any time; set `CLAUDE_SESSION_HUB_CACHE` to move it.
 
 ## Run it
 

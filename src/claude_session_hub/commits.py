@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import subprocess
 import time
+from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -103,8 +104,13 @@ def read_reflog(path: str, since: float) -> List[Tuple[float, str]]:
     return out
 
 
+@lru_cache(maxsize=4096)
+def _real(path: str) -> str:
+    return os.path.realpath(path)
+
+
 def inside(folder: str, path: str) -> bool:
-    a, b = os.path.realpath(folder), os.path.realpath(path)
+    a, b = _real(folder), _real(path)
     return a == b or a.startswith(b.rstrip(os.sep) + os.sep)
 
 

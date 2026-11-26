@@ -389,7 +389,7 @@ def _iso_to_unix(ts: str) -> float:
         return 0.0
 
 
-def _session_from_desktop(data: dict, projects: Path, now: float) -> Session:
+def _session_from_desktop(data: dict, projects: Path, now: float, read_transcripts: bool = True) -> Session:
     summary = data.get("postTurnSummary") or {}
     wrap = data.get("turnWrapUp") or {}
     cli_id = data.get("cliSessionId") or data.get("lastAssistantCliSessionId") or ""
@@ -409,7 +409,7 @@ def _session_from_desktop(data: dict, projects: Path, now: float) -> Session:
     needs = summary.get("needs_action") or ""
     summary_is_current = data.get("postTurnSummaryFor") == data.get("lastAssistantUuid")
 
-    path = find_transcript(cli_id, projects)
+    path = find_transcript(cli_id, projects) if read_transcripts else None
     tail = {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": [], "ask": ""}
     mtime = 0.0
     if path:
@@ -450,7 +450,8 @@ def _session_from_desktop(data: dict, projects: Path, now: float) -> Session:
 
 
 def load_desktop_sessions(root: Optional[Path] = None, projects: Optional[Path] = None,
-                          include_archived: bool = False, now: Optional[float] = None) -> list:
+                          include_archived: bool = False, now: Optional[float] = None,
+                          read_transcripts: bool = True) -> list:
     root = root if root is not None else desktop_sessions_dir()
     projects = projects or projects_dir()
     now = now if now is not None else time.time()
@@ -464,7 +465,7 @@ def load_desktop_sessions(root: Optional[Path] = None, projects: Optional[Path] 
             continue
         if data.get("isArchived") and not include_archived:
             continue
-        s = _session_from_desktop(data, projects, now)
+        s = _session_from_desktop(data, projects, now, read_transcripts)
         old = sessions.get(s.id)
         if old is None or s.last_activity > old.last_activity:
             sessions[s.id] = s

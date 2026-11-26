@@ -68,6 +68,8 @@ class Handler(SimpleHTTPRequestHandler):
 def serve(port: int, include_archived: bool = False) -> ThreadingHTTPServer:
     handler = partial(Handler, directory=str(STATIC))
     Handler.include_archived = include_archived
-    Handler.usage_index = UsageIndex()
+    from .usage import cache_file
+
+    Handler.usage_index = UsageIndex(cache=cache_file())
     Scanner(Handler.usage_index).start()
     return ThreadingHTTPServer(("127.0.0.1", port), handler)
