@@ -19,7 +19,29 @@ class Handler(SimpleHTTPRequestHandler):
     usage_index = None
     note_paths: dict = {}
 
+    def host_ok(self) -> bool:
+        """Answer only requests addressed to this computer by name.
+
+        Blocks DNS rebinding: a web page that makes its own domain point to
+        127.0.0.1 still sends its own name in the Host header.
+        """
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host.startswith("["):
+            name = host[1:].split("]", 1)[0]
+        else:
+            name = host.rsplit(":", 1)[0] if ":" in host else host
+        if name in ("127.0.0.1", "localhost", "::1"):
+            return True
+        self.send_error(403, "Open the page at http://127.0.0.1")
+        return False
+
+    def do_HEAD(self):  # noqa: N802
+        if self.host_ok():
+            super().do_HEAD()
+
     def do_GET(self):  # noqa: N802 (http.server naming)
+        if not self.host_ok():
+            return
         path = self.path.split("?", 1)[0]
         if path == "/api/snapshot":
             snap = sessions.snapshot(self.include_archived, self.usage_index)
@@ -59,17 +81,22 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
         super().end_headers()
 
     def log_message(self, fmt, *args):  # keep the terminal quiet
         pass
 
 
-def serve(port: int, include_archived: bool = False) -> ThreadingHTTPServer:
+def serve(port: int, include_archived: bool = False, scan: bool = True) -> ThreadingHTTPServer:
     handler = partial(Handler, directory=str(STATIC))
     Handler.include_archived = include_archived
     from .usage import cache_file
 
     Handler.usage_index = UsageIndex(cache=cache_file())
-    Scanner(Handler.usage_index).start()
+    if scan:
+        Scanner(Handler.usage_index).start()
     return ThreadingHTTPServer(("127.0.0.1", port), handler)

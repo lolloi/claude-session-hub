@@ -29,7 +29,7 @@ REFLOG_KINDS = ("commit:", "commit (amend):", "commit (initial):")
 
 def git(args: List[str], cwd: str, timeout: float = 10.0) -> Optional[str]:
     try:
-        out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout,
+        out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                              env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C"})
     except (OSError, subprocess.SubprocessError):
         return None
@@ -74,7 +74,7 @@ def worktrees(root: str, common: str) -> Dict[str, str]:
         else:
             gitfile = os.path.join(path, ".git")
             try:
-                gitdir = Path(gitfile).read_text().split("gitdir:", 1)[1].strip()
+                gitdir = Path(gitfile).read_text(encoding="utf-8").split("gitdir:", 1)[1].strip()
             except (OSError, IndexError):
                 gitdir = os.path.join(common, "worktrees", os.path.basename(path))
             result[path] = os.path.join(gitdir, "logs", "HEAD")

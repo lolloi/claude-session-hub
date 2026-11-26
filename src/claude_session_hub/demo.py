@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import subprocess
 import tempfile
 import time
@@ -81,7 +82,7 @@ def build(root: Path) -> dict:
         p.mkdir(parents=True, exist_ok=True)
 
     _git(["init", "-q", "-b", "main"], repo)
-    (repo / "README.md").write_text("# Shopfront\n")
+    (repo / "README.md").write_text("# Shopfront\n", encoding="utf-8")
     _git(["add", "README.md"], repo)
     _git(["commit", "-q", "-m", "Start Shopfront"], repo, now - 30 * 86400)
 
@@ -93,7 +94,8 @@ def build(root: Path) -> dict:
         end = now - days_ago * 86400 - (60 if spec["state"] == "working" else 300 + i * 400)
         cli = str(uuid.UUID(int=rnd.getrandbits(128)))
         sid = "local_" + str(uuid.UUID(int=rnd.getrandbits(128)))
-        folder_key = "-" + str(wt).strip("/").replace("/", "-").replace(".", "-")
+        # Claude Code names a project folder after its path, every other character turned into "-".
+        folder_key = re.sub(r"[^A-Za-z0-9]", "-", str(wt))
         tpath = projects / folder_key / f"{cli}.jsonl"
         tpath.parent.mkdir(parents=True, exist_ok=True)
         entry = "cli" if spec.get("terminal") else "claude-desktop"
@@ -131,7 +133,7 @@ def build(root: Path) -> dict:
         # The handoff note, written with the Write tool so the hub finds it.
         if spec.get("note"):
             note_path = notes / f"handoff_{slug}.md"
-            note_path.write_text(spec["note"] + "\n")
+            note_path.write_text(spec["note"] + "\n", encoding="utf-8")
             os.utime(note_path, (end - 120, end - 120))
             add("assistant", end - 130, {"id": f"msg_{cli[:8]}_note", "role": "assistant", "model": spec["model"],
                                          "stop_reason": "tool_use",
@@ -141,7 +143,7 @@ def build(root: Path) -> dict:
         # Commits made in the worktree, landed on main the same day.
         for k, subject in enumerate(spec["commits"]):
             when = end - 3600 + k * 600
-            (wt / f"change_{slug}_{k}.txt").write_text(subject + "\n")
+            (wt / f"change_{slug}_{k}.txt").write_text(subject + "\n", encoding="utf-8")
             _git(["add", "."], wt)
             _git(["commit", "-q", "-m", subject], wt, when)
         if spec["commits"]:
@@ -191,7 +193,7 @@ def build(root: Path) -> dict:
                     "cwd": str(wt), "branch": f"work/{slug}", "isArchived": False,
                     "lastActivityAt": int(end * 1000), "postTurnSummary": summary,
                     "postTurnSummaryFor": last_uuid, "lastAssistantUuid": last_uuid}
-            (desktop / f"{sid}.json").write_text(json.dumps(data))
+            (desktop / f"{sid}.json").write_text(json.dumps(data), encoding="utf-8")
 
     # Plan usage readings over two weeks, the last one 20 minutes ago.
     samples, week, last_day = [], 30, None
@@ -204,7 +206,7 @@ def build(root: Path) -> dict:
         week = min(97, week + rnd.randint(1, 4))
         samples.append({"t": int(t * 1000), "org": ACCOUNT, "u": {"fh": rnd.randint(0, 70), "sd": week}})
     samples.append({"t": int((now - 1200) * 1000), "org": ACCOUNT, "u": {"fh": 42, "sd": week + 2}})
-    (app / "plan-usage-history.json").write_text(json.dumps({"version": 2, "samples": samples}))
+    (app / "plan-usage-history.json").write_text(json.dumps({"version": 2, "samples": samples}), encoding="utf-8")
 
     return {
         "CLAUDE_SESSION_HUB_DESKTOP_DIR": str(app / "claude-code-sessions"),

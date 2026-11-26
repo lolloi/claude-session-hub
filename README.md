@@ -29,7 +29,7 @@ It works with sessions in the **Claude desktop app** (Code tab) and with session
 
 ## Run it
 
-Needs Python 3.9 or newer and git. No other dependencies.
+Needs Python 3.9 or newer and git 2.31 or newer. No other dependencies.
 
 ```bash
 git clone https://github.com/lolloi/claude-session-hub
