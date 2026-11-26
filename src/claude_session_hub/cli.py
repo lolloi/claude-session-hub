@@ -20,8 +20,15 @@ def main(argv=None) -> int:
     p.add_argument("--no-open", action="store_true", help="do not open the browser")
     p.add_argument("--archived", action="store_true", help="also show archived sessions")
     p.add_argument("--json", action="store_true", help="print one snapshot as JSON and exit")
+    p.add_argument("--demo", action="store_true", help="show made-up sessions instead of yours (to try it out)")
     p.add_argument("--version", action="version", version=__version__)
     args = p.parse_args(argv)
+
+    demo_dir = None
+    if args.demo:
+        from .demo import prepare
+
+        demo_dir = prepare()  # noqa: F841 (kept alive until the program ends)
 
     if args.json:
         from .usage import UsageIndex

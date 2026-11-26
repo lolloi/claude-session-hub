@@ -197,6 +197,9 @@ function renderLimits(lim) {
 }
 
 function shortPath(p) {
+  // Worktrees made by Claude: "repo › worktree" reads better than the full path.
+  const wt = (p || "").match(/([^/]+)\/\.claude\/worktrees\/([^/]+)/);
+  if (wt) return wt[1] + " › " + wt[2];
   return (p || "").replace(/^\/(Users|home)\/[^/]+/, "~");
 }
 

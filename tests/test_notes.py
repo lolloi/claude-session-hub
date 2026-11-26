@@ -29,7 +29,7 @@ class FinderTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name) / "side-session-notes"
         (self.root / "group").mkdir(parents=True)
-        self.note = self.root / "group" / "passaggio_ui.md"
+        self.note = self.root / "group" / "handoff_ui.md"
         self.note.write_text("# Handoff from UI\n\n**State:** nothing running.\nNext: the `chart`.\n", encoding="utf-8")
         self.other = Path(self.tmp.name) / "repo" / "README.md"
         self.other.parent.mkdir()
@@ -40,9 +40,9 @@ class FinderTests(unittest.TestCase):
 
     def test_most_written_note_wins(self):
         f = NoteFinder(self.root)
-        old = self.root / "group" / "passaggio_ui.old.md"
+        old = self.root / "group" / "handoff_ui.old.md"
         old.write_text("old", encoding="utf-8")
-        picked = f.pick(["passaggio_ui.md", "passaggio_ui.md", str(old)])
+        picked = f.pick(["handoff_ui.md", "handoff_ui.md", str(old)])
         self.assertEqual(picked, self.note)
 
     def test_files_outside_notes_need_a_note_name(self):
@@ -59,7 +59,7 @@ class FinderTests(unittest.TestCase):
         p = preview(self.note)
         self.assertEqual(p["title"], "Handoff from UI")
         self.assertEqual(p["preview"], "State: nothing running. Next: the chart.")
-        self.assertEqual(p["name"], "passaggio_ui.md")
+        self.assertEqual(p["name"], "handoff_ui.md")
 
 
 if __name__ == "__main__":

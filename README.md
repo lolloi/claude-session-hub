@@ -1,80 +1,124 @@
 # Claude Session Hub
 
-A local dashboard for all your Claude Code sessions, in one page: the ones in the Claude desktop
-app and the ones you start with `claude` in a terminal.
+**See all your Claude Code sessions in one page, and know at a glance which one is waiting for you.**
 
-If you run several Claude Code sessions at once (one per task, one per role…),
-it is easy to lose track: which one is still working, which one finished,
-and **which one is waiting for your answer**. Claude Session Hub shows it at a glance
-and can send you a notification when a session needs you.
+If you run several Claude Code sessions at once (one per feature, one per role…), it is easy to
+lose track: which one is still working, which one is only running tests, which one finished, and
+**which one has been waiting for your answer for twenty minutes**. Claude Session Hub reads the
+files Claude already writes on your computer and shows it all on a local page, with an optional
+notification when a session needs you.
 
-- **Read-only.** It only reads files Claude already writes on your computer. It never writes to them.
-- **Local.** The page is served on `127.0.0.1`. Nothing is sent anywhere.
-- **Free and dependency-free.** Plain Python 3.9+, no packages to install, no API calls.
-- **Writes only its own cache**, `~/.cache/claude-session-hub/usage-v1.json` (token counts per transcript, so the page has numbers as soon as it opens). Delete it any time; set `CLAUDE_SESSION_HUB_CACHE` to move it.
+![Claude Session Hub with made-up demo sessions](docs/screenshot.png)
+
+*The screenshot uses the built-in demo (`--demo`): made-up sessions, no real data.*
+
+## What you see
+
+- **Who is waiting for you**, on top, with the question in the session's own words, and a
+  notification if you want one. If a session tells you to answer in another session's window,
+  the card says so.
+- **What each session is doing**: working, running checks in the background (tests, a build),
+  ready for review, or idle.
+- **Its last handoff note**, if it keeps one (click to read it whole).
+- **Tokens** per session and per day for the last 14 days.
+- **Commits each session landed on the main branch**, even after a rebase.
+- **Plan limits** (5-hour and weekly windows), as last seen by the Claude desktop app.
+
+It works with sessions in the **Claude desktop app** (Code tab) and with sessions started with
+**`claude` in a terminal**.
 
 ## Run it
 
+Needs Python 3.9 or newer and git. No other dependencies.
+
 ```bash
-git clone https://github.com/<you>/claude-session-hub
+git clone https://github.com/lolloi/claude-session-hub
 cd claude-session-hub
 python3 -m pip install .
 claude-session-hub
 ```
 
-Or without installing: `PYTHONPATH=src python3 -m claude_session_hub`.
+The page opens at <http://127.0.0.1:4777>. To try it without your own sessions:
 
-Options: `--port 4777`, `--no-open`, `--archived`, `--json` (print one snapshot and exit).
+```bash
+claude-session-hub --demo
+```
 
-## What it reads
+Without installing: `PYTHONPATH=src python3 -m claude_session_hub`.
+
+Options: `--port 4777`, `--no-open`, `--archived` (also archived desktop sessions), `--demo`,
+`--json` (print one snapshot and exit).
+
+## Privacy
+
+- **Read-only.** It only reads files Claude and git already have on your computer, and runs only
+  read-only git commands.
+- **Local.** The page is served on `127.0.0.1` only. Nothing is sent anywhere, there are no API
+  calls and nothing costs money.
+- **One file of its own**: `~/.cache/claude-session-hub/usage-v1.json`, token counts per
+  transcript so the page has numbers as soon as it opens. Delete it any time; set
+  `CLAUDE_SESSION_HUB_CACHE` to move it.
+
+## How it works
 
 | Source | Where | Used for |
 |---|---|---|
-| Claude desktop app, Code sessions | `~/Library/Application Support/Claude/claude-code-sessions/` | title, model, folder, branch, summary of the last turn, "needs you" |
-| Claude Code transcripts, end of each file | `~/.claude/projects/*/*.jsonl` (last 16 MB the first time, then only new lines) | is a turn still running, is a question waiting for you, background jobs |
-| Claude Code transcripts of terminal sessions | `~/.claude/projects/*/*.jsonl` changed in the last 30 days | sessions started with `claude` in a terminal: name, folder, branch, state |
-| Claude Code transcripts, whole files | `~/.claude/projects/**/*.jsonl` (re-read only when they change) | tokens per session and per day |
-| Git history of each session's repository | reflogs of its worktrees and `git log <main branch>` (read-only git commands) | commits each session landed on the main branch |
-| Plan usage seen by the desktop app | `~/Library/Application Support/Claude/plan-usage-history.json` | 5-hour and weekly plan limits |
+| Claude desktop app, Code sessions | `~/Library/Application Support/Claude/claude-code-sessions/` | name, model, folder, branch, the app's summary of the last turn |
+| Claude Code transcripts, end of each file | `~/.claude/projects/*/*.jsonl` (last 16 MB the first time, then only new lines) | is a turn running, is a question waiting, background jobs, the session's last words |
+| Transcripts of terminal sessions | `~/.claude/projects/*/*.jsonl` changed in the last 30 days | sessions started with `claude` in a terminal |
+| Transcripts, whole files | `~/.claude/projects/**/*.jsonl` (only new bytes are read) | tokens per session and per day, notes written, `git commit` times |
+| Git history of each session's repository | worktree reflogs and `git log <main branch>` | commits each session landed on the main branch |
 | Shared notes of Code sessions | `~/Library/Application Support/Claude/side-session-notes/` | each session's handoff note |
+| Plan usage seen by the desktop app | `~/Library/Application Support/Claude/plan-usage-history.json` | 5-hour and weekly limits |
+
+**States.**
+
+- **Waiting for you**: the session asked you something (a question card, the question in the
+  desktop app's "next step" box, or, in a terminal, a turn that ends with a question) and you have
+  not answered, or the app marked it as blocked on you. This wins over every other state.
+- **Working**: a turn is running. In a terminal, a turn with no progress for 90 s says it may be
+  waiting for your permission.
+- **Running checks**: the turn is over but a job it started in the background has not reported
+  back yet, so the work is not finished.
+- **Ready for review**: the session finished something for you to check.
+- **Idle**: nothing pending. Idle sessions unused for 14 days go into a closed "Older sessions" box.
 
 **Handoff notes.** A session's note is the note-like Markdown file it wrote most often: any `.md`
 in the desktop app's shared notes folder, or a file named like a note elsewhere (`HANDOFF.md`,
 `NOTES.md`, `progress.md`…). Writes count whether made with Write/Edit or from the shell; reads
-never count. The card shows the first lines as they are on disk now; click to read the whole note.
+never count.
 
-**Tokens.** Each answer is counted once, even when Claude Code writes it again into a resumed
-or forked transcript; sub-agents count toward their parent session. Most tokens are usually
-cache reads (Claude re-reading the conversation), which count much less toward plan limits than
-new input or output. The "≈ $ at API prices" figure is what Claude Code itself computes for the
-transcript; on a Pro or Max plan you do not pay it.
+**Tokens.** Each answer is counted once, even when it is copied into a resumed or forked
+transcript; sub-agents count toward their parent session. Most tokens are usually cache reads
+(Claude re-reading the conversation), which weigh much less on plan limits than new text. The
+"≈ $ at API prices" figure is what Claude Code itself computes; on a Pro or Max plan you do not
+pay it.
 
-States:
-
-- **Working**: a turn is running (the transcript moved in the last 10 minutes).
-- **Running checks**: the turn is over, but a job it started in the background (tests, a build, a sub-agent) has not reported back yet, so the work is not finished.
-- **Waiting for you**: the session asked you a question (a question card, or the question in the desktop app's "next step" box) and you have not answered yet, or the app marked it as blocked on you. This wins over every other state, even while tests keep running in the background.
-- **Ready for review**: the session finished something for you to check.
-- **Idle**: nothing pending.
-
-Terminal sessions have no app summary, so a turn that ends with a question counts as waiting for
-you, and a turn with no progress for a while says it may be waiting for your permission in the
-terminal. Their name is the one you gave with `/rename`, else the conversation summary, else your
-first message.
-
-The desktop app's session files are not a documented format, so a future app update may change them.
-If something looks wrong, please open an issue.
-
-## Status
-
-**Commits.** Git does not record which session wrote a commit, and commits are often rebased before
-they reach `main` (new hash, same subject). The hub reads every commit a session made from the
-reflog of the worktree it works in, then matches the commits on the main branch by subject. When
+**Commits.** Git does not record which session wrote a commit, and commits are often rebased
+before they reach `main` (new hash, same subject). The hub reads the commits each session made
+from the reflog of the worktree it works in and matches them to the main branch by subject. When
 several sessions share one checkout, a commit goes to the session that ran `git commit` there just
 before. Merge commits are not counted.
 
-**Plan limits.** The desktop app saves the share of your plan used in the 5-hour and weekly
-windows only now and then, so the page always says when the reading was taken. A 5-hour value read
-more than 5 hours ago is not shown: that window has reset since. Nothing is fetched from the network.
+**Plan limits.** The desktop app saves them only now and then, so the page always says when the
+reading was taken; a 5-hour reading older than 5 hours is not shown, since that window has reset.
 
-Early. Ideas welcome.
+## Limits
+
+- Tested on **macOS** with the Claude desktop app and Claude Code. Linux and Windows paths are in
+  the code but untested: reports welcome.
+- The desktop app's session files are not a documented format, so an app update may change them.
+  Terminal sessions only rely on Claude Code transcripts.
+- If something looks wrong, please open an issue with what the page showed and what you expected.
+
+## Development
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests
+```
+
+The tests build small fake transcripts, notes and git repositories; they never read your data.
+
+## License
+
+[MIT](LICENSE). Not affiliated with or endorsed by Anthropic. "Claude" is a trademark of Anthropic.

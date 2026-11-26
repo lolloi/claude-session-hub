@@ -95,26 +95,26 @@ class BackgroundJobTests(unittest.TestCase):
 
 class OwnWordsTests(unittest.TestCase):
     def test_first_and_last_sentence(self):
-        msg = ("Ho controllato il primo pezzo dell'arbitro: è su **main** e i test passano. "
-               "L'ho segnato nella roadmap. Il secondo pezzo aspetta il tuo via nella finestra di Evolution.\n\n"
-               "Fonti:\n- [Pagina](https://example.com)")
+        msg = ("I checked the first part of the parser: it is on **main** and the tests pass. "
+               "I noted it in the roadmap. The second part waits for your go in the Backend window.\n\n"
+               "Sources:\n- [Page](https://example.com)")
         first, last = S.first_and_last_sentence(msg)
-        self.assertEqual(first, "Ho controllato il primo pezzo dell'arbitro: è su main e i test passano.")
-        self.assertEqual(last, "Il secondo pezzo aspetta il tuo via nella finestra di Evolution.")
+        self.assertEqual(first, "I checked the first part of the parser: it is on main and the tests pass.")
+        self.assertEqual(last, "The second part waits for your go in the Backend window.")
 
     def test_single_sentence_has_no_last(self):
-        self.assertEqual(S.first_and_last_sentence("Fatto."), ("Fatto.", ""))
+        self.assertEqual(S.first_and_last_sentence("Done."), ("Done.", ""))
 
     def test_last_message_of_finished_turn(self):
-        recs = [user("go"), assistant("tool_use", [{"type": "text", "text": "Ora scrivo il codice."},
+        recs = [user("go"), assistant("tool_use", [{"type": "text", "text": "Now I write the code."},
                                                    {"type": "tool_use", "id": "t", "name": "Bash", "input": {}}]),
-                tool_result("t", "ok"), assistant("end_turn", [{"type": "text", "text": "Fatto. Vuoi altro?"}])]
-        self.assertEqual(S.last_message(recs), "Fatto. Vuoi altro?")
+                tool_result("t", "ok"), assistant("end_turn", [{"type": "text", "text": "Done. Anything else?"}])]
+        self.assertEqual(S.last_message(recs), "Done. Anything else?")
 
     def test_points_to_other_session(self):
-        a = S.Session(id="a", title="Shop Planning", needs="Il secondo pezzo aspetta il tuo via nella finestra di Evolution.")
+        a = S.Session(id="a", title="Shop Planning", needs="The second part waits for your go in the Backend window.")
         b = S.Session(id="b", title="Shop Backend")
-        c = S.Session(id="c", title="Shop Tests", needs="Rispondi qui.")
+        c = S.Session(id="c", title="Shop Tests", needs="Answer here.")
         d = S.Session(id="d", title="Shop Design")
         S.link_sessions([a, b, c, d])
         self.assertEqual(a.points_to, "Shop Backend")

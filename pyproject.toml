@@ -7,6 +7,8 @@ name = "claude-session-hub"
 version = "0.1.0"
 description = "A local dashboard for all your Claude Code sessions: who is working, who is waiting for you."
 readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "lolloi" }]
 requires-python = ">=3.9"
 dependencies = []
 keywords = ["claude", "claude-code", "dashboard", "sessions", "anthropic"]
@@ -14,7 +16,12 @@ classifiers = [
   "Programming Language :: Python :: 3",
   "Environment :: Web Environment",
   "Operating System :: MacOS",
+  "License :: OSI Approved :: MIT License",
 ]
+
+[project.urls]
+Homepage = "https://github.com/lolloi/claude-session-hub"
+Issues = "https://github.com/lolloi/claude-session-hub/issues"
 
 [project.scripts]
 claude-session-hub = "claude_session_hub.cli:main"
