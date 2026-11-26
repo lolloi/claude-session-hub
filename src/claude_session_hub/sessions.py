@@ -475,7 +475,9 @@ def _session_from_desktop(data: dict, projects: Path, now: float, read_transcrip
         s.transcript = str(path)
         mtime = path.stat().st_mtime
         tail = cached_turn_state(path)
-        s.last_activity = max(s.last_activity, mtime)
+        # The file's modification time can change without any new message (other
+        # tools touch transcripts): activity comes from the last message itself.
+        s.last_activity = max(s.last_activity, _iso_to_unix(tail.get("last_ts", "")))
     s.background = [j for j in tail["background"] if now - j["since"] < BACKGROUND_WINDOW_S]
     s.said_first, s.said_last = first_and_last_sentence(tail.get("said", ""))
 
