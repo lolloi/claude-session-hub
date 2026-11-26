@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections import deque
 import platform
 import time
 from dataclasses import asdict, dataclass, field
@@ -29,7 +30,12 @@ WORKING_WINDOW_S = 10 * 60
 # A background job (tests, a build, a sub-agent...) started this long ago with no
 # "finished" notice is most likely a server left running: no longer shown as work.
 BACKGROUND_WINDOW_S = 3 * 60 * 60
-TAIL_BYTES = 1024 * 1024
+# How much of a transcript is read the first time it is seen. After that only
+# the new bytes are read. Images and long tool outputs make transcripts grow
+# by megabytes in minutes, so the start of a running job can be far back.
+FIRST_READ_BYTES = 16 * 1024 * 1024
+KEEP_RECORDS = 20000
+TEXT_KEEP = 400
 
 QUESTION_TOOLS = {"AskUserQuestion", "ExitPlanMode"}
 
@@ -99,7 +105,7 @@ def find_transcript(cli_id: str, root: Optional[Path] = None) -> Optional[Path]:
     return None
 
 
-def read_tail(path: Path, nbytes: int = TAIL_BYTES) -> list:
+def read_tail(path: Path, nbytes: int = FIRST_READ_BYTES) -> list:
     """Last JSON records of a transcript (only the end of the file is read)."""
     try:
         size = path.stat().st_size
@@ -113,9 +119,54 @@ def read_tail(path: Path, nbytes: int = TAIL_BYTES) -> list:
     out = []
     for line in data.decode("utf-8", errors="replace").splitlines():
         try:
-            out.append(json.loads(line))
+            out.append(slim(json.loads(line)))
         except ValueError:
             continue
+    return out
+
+
+_TOOL_INPUT_KEEP = ("description", "run_in_background", "task_id", "shell_id", "ask", "questions", "name")
+
+
+def _short(value, n=TEXT_KEEP):
+    return value[:n] if isinstance(value, str) else value
+
+
+def slim(r: dict) -> dict:
+    """Keep only what the state logic needs: transcripts carry images and long outputs."""
+    t = r.get("type")
+    out = {k: r[k] for k in ("type", "timestamp", "isSidechain", "isMeta", "origin", "lastPrompt") if k in r}
+    if t in ("queue-operation", "attachment", "system"):
+        raw = json.dumps(r, ensure_ascii=False)
+        if "task-notification" in raw:
+            out["notice"] = raw[:4000]
+        return out
+    msg = r.get("message")
+    if not isinstance(msg, dict):
+        return out
+    content = msg.get("content")
+    if isinstance(content, str):
+        new_content = _short(content, 4000)
+    else:
+        new_content = []
+        for c in content or []:
+            if not isinstance(c, dict):
+                continue
+            kind = c.get("type")
+            if kind == "tool_use":
+                inp = c.get("input") or {}
+                small = {k: inp[k] for k in _TOOL_INPUT_KEEP if k in inp}
+                if "command" in inp:
+                    small["command"] = _short(str(inp["command"]))
+                new_content.append({"type": "tool_use", "id": c.get("id"), "name": c.get("name"), "input": small})
+            elif kind == "tool_result":
+                body = c.get("content")
+                text = body if isinstance(body, str) else _text_of(body)
+                new_content.append({"type": "tool_result", "tool_use_id": c.get("tool_use_id"),
+                                    "content": _short(text or "")})
+            elif kind == "text":
+                new_content.append({"type": "text", "text": _short(c.get("text", ""), 4000)})
+    out["message"] = {"role": msg.get("role"), "stop_reason": msg.get("stop_reason"), "content": new_content}
     return out
 
 
@@ -262,23 +313,67 @@ def _question_text(tool_use: dict) -> str:
     return "A question is waiting for you"
 
 
-_CACHE: dict = {}
+class TranscriptTail:
+    """The slimmed end of one transcript, kept up to date by reading only new bytes."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.offset = 0
+        self.inode = None
+        self.records: deque = deque(maxlen=KEEP_RECORDS)
+        self.partial = b""
+        self.state: Optional[dict] = None
+
+    def update(self) -> dict:
+        try:
+            st = self.path.stat()
+        except OSError:
+            return empty_state()
+        if self.inode != st.st_ino or st.st_size < self.offset:
+            # New or rewritten file: start again from its last FIRST_READ_BYTES.
+            self.inode, self.records, self.partial, self.state = st.st_ino, deque(maxlen=KEEP_RECORDS), b"", None
+            self.offset = max(0, st.st_size - FIRST_READ_BYTES)
+            skip_first = self.offset > 0
+        else:
+            skip_first = False
+        if st.st_size > self.offset:
+            try:
+                with self.path.open("rb") as fh:
+                    fh.seek(self.offset)
+                    data = fh.read()
+            except OSError:
+                return self.state or empty_state()
+            self.offset += len(data)
+            data = self.partial + data
+            lines = data.split(b"\n")
+            self.partial = lines.pop()  # unfinished last line, completed on the next read
+            if skip_first and lines:
+                lines = lines[1:]
+            for raw in lines:
+                try:
+                    self.records.append(slim(json.loads(raw)))
+                except ValueError:
+                    continue
+            self.state = None
+        if self.state is None:
+            self.state = turn_state(list(self.records))
+        return self.state
+
+
+def empty_state() -> dict:
+    return {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": [], "ask": ""}
+
+
+_TAILS: dict = {}
 
 
 def cached_turn_state(path: Path) -> dict:
-    """turn_state of a transcript, re-read only when the file changed."""
-    try:
-        st = path.stat()
-    except OSError:
-        return {"running": False, "question": "", "last_prompt": "", "last_ts": "", "background": [], "ask": ""}
+    """turn_state of a transcript, reading only what was appended since last time."""
     key = str(path)
-    stamp = (st.st_mtime_ns, st.st_size)
-    hit = _CACHE.get(key)
-    if hit and hit[0] == stamp:
-        return hit[1]
-    result = turn_state(read_tail(path))
-    _CACHE[key] = (stamp, result)
-    return result
+    tail = _TAILS.get(key)
+    if tail is None:
+        tail = _TAILS[key] = TranscriptTail(path)
+    return tail.update()
 
 
 # --------------------------------------------------------------------------- desktop sessions

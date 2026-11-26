@@ -176,6 +176,27 @@ class DesktopSessionTests(unittest.TestCase):
         self.assertEqual(got["Answered"].state, "idle")
         self.assertEqual(got["Notice only"].state, "waiting")
 
+    def test_job_started_before_megabytes_of_images_is_still_seen(self):
+        # Reading screenshots puts megabytes in the transcript after the suite started.
+        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        big = tool_result("r1", "x" * (3 * 1024 * 1024))
+        self.add("local_1", "Images",
+                 [bg_call("t1", ts=now_iso), tool_result("t1", "Command running in background with ID: b1."),
+                  big, big, assistant("end_turn", ts=now_iso)],
+                 postTurnSummary={"status_category": "review_ready", "status_detail": "waiting on suite"})
+        self.assertEqual(self.load()["Images"].state, "background")
+
+    def test_appended_lines_are_read_incrementally(self):
+        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self.add("local_1", "Growing", [bg_call("t1", ts=now_iso),
+                                        tool_result("t1", "Command running in background with ID: b1."),
+                                        assistant("end_turn", ts=now_iso)])
+        self.assertEqual(self.load()["Growing"].state, "background")
+        path = self.projects / "-tmp-x" / "cli-local_1.jsonl"
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(notice("t1")) + "\n")
+        self.assertEqual(self.load()["Growing"].state, "idle")
+
     def test_very_old_background_job_is_ignored(self):
         self.add("local_1", "Server",
                  [bg_call("t1", ts="2020-01-01T10:00:00Z"), assistant("end_turn")],

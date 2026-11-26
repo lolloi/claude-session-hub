@@ -29,7 +29,7 @@ Options: `--port 4777`, `--no-open`, `--archived`, `--json` (print one snapshot 
 | Source | Where | Used for |
 |---|---|---|
 | Claude desktop app, Code sessions | `~/Library/Application Support/Claude/claude-code-sessions/` | title, model, folder, branch, summary of the last turn, "needs you" |
-| Claude Code transcripts, end of each file | `~/.claude/projects/*/*.jsonl` (last 1 MB) | is a turn still running, is a question waiting for you, background jobs |
+| Claude Code transcripts, end of each file | `~/.claude/projects/*/*.jsonl` (last 16 MB the first time, then only new lines) | is a turn still running, is a question waiting for you, background jobs |
 | Claude Code transcripts, whole files | `~/.claude/projects/**/*.jsonl` (re-read only when they change) | tokens per session and per day |
 | Git history of each session's repository | reflogs of its worktrees and `git log <main branch>` (read-only git commands) | commits each session landed on the main branch |
 | Shared notes of Code sessions | `~/Library/Application Support/Claude/side-session-notes/` | each session's handoff note |
