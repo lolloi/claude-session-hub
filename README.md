@@ -24,7 +24,8 @@ notification when a session needs you.
 - **Its last handoff note**, if it keeps one (click to read it whole).
 - **Tokens** per session and per day for the last 14 days.
 - **Commits each session landed on the main branch**, even after a rebase.
-- **Plan limits** (5-hour and weekly windows), as last seen by the Claude desktop app.
+- **Plan limits** (5-hour and weekly windows), as last seen by the Claude desktop app, with the
+  tokens used this week and an estimate of how many make 100%.
 
 It works with sessions in the **Claude desktop app** (Code tab) and with sessions started with
 **`claude` in a terminal**.
@@ -106,6 +107,13 @@ before. Merge commits are not counted.
 
 **Plan limits.** The desktop app saves them only now and then, so the page always says when the
 reading was taken; a 5-hour reading older than 5 hours is not shown, since that window has reset.
+
+**Tokens this week.** Anthropic does not say how many tokens a plan allows, and the app saves only
+percentages. The hub finds when your week starts again from the readings (the weekly percent drops
+at the same time every week), adds up the tokens used since then, and estimates 100% as the median
+of "tokens so far ÷ percent" over the readings of the last 3 weeks. It is an estimate: the limit is
+not counted in plain tokens (models weigh differently), and chats on claude.ai or other devices use
+the same limit without showing up here.
 
 ## Limits
 

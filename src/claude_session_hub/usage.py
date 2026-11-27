@@ -215,6 +215,17 @@ class UsageIndex:
             self.last_scan = self.clock()
         return bool(files)
 
+    def token_events(self) -> list:
+        """(unix time, tokens) of every answer, each counted once."""
+        with self.lock:
+            files = dict(self.files)
+        seen = {}
+        for _, scan in files.values():
+            for mid, ts, _model, toks in scan["msgs"]:
+                if ts and mid not in seen:
+                    seen[mid] = (ts, sum(toks))
+        return list(seen.values())
+
     def totals(self, owner_to_session: Dict[str, str], days: int = 14) -> dict:
         """Add everything up.
 

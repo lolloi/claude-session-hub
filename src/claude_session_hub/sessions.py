@@ -733,7 +733,8 @@ def snapshot(include_archived: bool = False, usage_index=None) -> dict:
     }
     from .limits import read_limits
 
-    out["limits"] = read_limits()
+    ready = usage_index is not None and usage_index.ready
+    out["limits"] = read_limits(events=usage_index.token_events() if ready else None)
     if usage_index is not None:
         owners = {cli: x.id for x in everything for cli in x.cli_session_ids if cli}
         totals = usage_index.totals(owners)

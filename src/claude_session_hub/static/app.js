@@ -165,6 +165,21 @@ function renderLimits(lim) {
   setBar("lim-5h", "bar-5h", lim.five_hours);
   if (lim.five_hours_reset) document.getElementById("lim-5h").textContent = "reset since";
   setBar("lim-week", "bar-week", lim.week);
+  const wt = lim.week_tokens;
+  const wtBox = document.getElementById("lim-week-tokens");
+  wtBox.hidden = !wt;
+  if (wt) {
+    const parts = [el("b", "", tokens(wt.used)), document.createTextNode(" tokens used this week")];
+    if (wt.full) {
+      parts.push(document.createTextNode(" · about "), el("b", "", tokens(wt.full)),
+                 document.createTextNode(" at 100% "),
+                 el("span", "fine", "(estimate from your last 3 weeks)"));
+    }
+    wtBox.replaceChildren(...parts);
+    wtBox.title = "Week started " + when(wt.since) + ". Only Claude Code on this computer is counted: " +
+      "chats on claude.ai and other devices use the same limit. The limit is not counted in plain tokens " +
+      "(models weigh differently), so 100% is an estimate from " + wt.readings + " readings of the Claude app.";
+  }
   const svg = document.getElementById("lim-trend");
   const pts = lim.history.filter((h) => h.week !== null && h.week !== undefined);
   const NS = "http://www.w3.org/2000/svg";

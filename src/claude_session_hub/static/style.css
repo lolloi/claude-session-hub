@@ -102,3 +102,6 @@ dialog{margin:auto}
 .older .cards{margin-top:10px}
 .older .card{opacity:.75}
 .model.term{color:var(--green);border-color:color-mix(in srgb,var(--green) 40%,var(--line))}
+.week-tokens{margin:6px 0 2px;font-size:13px;color:var(--mut)}
+.week-tokens b{color:var(--text)}
+.week-tokens .fine{opacity:.75}
