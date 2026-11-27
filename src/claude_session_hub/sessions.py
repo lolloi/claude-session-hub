@@ -370,6 +370,8 @@ def open_ask(records: list) -> str:
 
 
 _NOTICE_IDS = re.compile(r"<(tool-use-id|task-id)>([^<]+)</\1>")
+# A helper agent started with the Agent tool keeps working after the turn ends.
+_AGENT_STARTED = re.compile(r"Async agent launched[\s\S]*?agentId:\s*([A-Za-z0-9_-]+)")
 _STARTED_ID = re.compile(r"(?:running in (?:the )?background|background task)[^\n]*?\bID:?\s*([A-Za-z0-9_-]+)", re.I)
 
 
@@ -377,7 +379,8 @@ def background_jobs(records: list) -> list:
     """Jobs Claude started in the background that have not reported back yet.
 
     A job counts as started when a tool call asked for ``run_in_background`` (or its
-    result says it runs in the background); it counts as finished when a
+    result says it runs in the background, or a helper agent was launched to work on
+    its own); it counts as finished when a
     ``<task-notification>`` names it, or Claude stopped it with TaskStop.
     """
     calls = {}      # tool_use id -> (name, description, timestamp)
@@ -405,9 +408,16 @@ def background_jobs(records: list) -> list:
                 if not isinstance(c, dict) or c.get("type") != "tool_result":
                     continue
                 text = _text_of(c.get("content")) if not isinstance(c.get("content"), str) else c["content"]
-                m = _STARTED_ID.search(text or "")
+                # Only the tool's own first line counts: a command can print these words too
+                # (reading a file or a log that contains them).
+                head = (text or "").lstrip()
+                m = _STARTED_ID.search(head.split("\n", 1)[0])
                 tid = c.get("tool_use_id")
-                if m and tid in calls:
+                agent = _AGENT_STARTED.match(head)
+                if agent and tid in calls:
+                    started[tid] = {"what": "Helper: " + calls[tid][1], "since": _iso_to_unix(calls[tid][2]),
+                                    "task_id": agent.group(1)}
+                elif m and tid in calls:
                     job = started.setdefault(tid, {"what": calls[tid][1], "since": _iso_to_unix(calls[tid][2]), "task_id": ""})
                     job["task_id"] = m.group(1)
         if r.get("type") in ("queue-operation", "attachment", "user", "system"):

@@ -92,6 +92,28 @@ class BackgroundJobTests(unittest.TestCase):
         call = assistant("tool_use", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}}])
         self.assertEqual(S.background_jobs([call, tool_result("t1", "a b c")]), [])
 
+    def agent_launch(self):
+        call = assistant("tool_use", [{"type": "tool_use", "id": "t1", "name": "Agent",
+                                       "input": {"description": "Update the inventory"}}])
+        text = ("Async agent launched successfully. (This tool result is internal metadata.)\n"
+                "agentId: a9cd77e1 (internal ID)\nThe agent is working in the background.")
+        return [call, tool_result("t1", text), assistant("end_turn")]
+
+    def test_helper_agent_is_pending_until_it_reports(self):
+        jobs = S.background_jobs(self.agent_launch())
+        self.assertEqual([j["what"] for j in jobs], ["Helper: Update the inventory"])
+        self.assertEqual(S.background_jobs(self.agent_launch() + [notice("t1", task="a9cd77e1")]), [])
+
+    def test_words_printed_by_a_command_are_not_a_job(self):
+        call = assistant("tool_use", [{"type": "tool_use", "id": "t1", "name": "Bash",
+                                       "input": {"command": "cat tests.py", "description": "Read the tests"}}])
+        out = "def test():\n    'Command running in background with ID: b1.'\n    'Async agent launched successfully. agentId: x'"
+        self.assertEqual(S.background_jobs([call, tool_result("t1", out)]), [])
+
+    def test_helper_agent_that_answered_in_the_turn_is_not_background(self):
+        call = assistant("tool_use", [{"type": "tool_use", "id": "t1", "name": "Agent", "input": {"description": "Look"}}])
+        self.assertEqual(S.background_jobs([call, tool_result("t1", "Found 3 files.")]), [])
+
 
 class OwnWordsTests(unittest.TestCase):
     def test_first_and_last_sentence(self):

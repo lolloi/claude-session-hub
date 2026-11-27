@@ -85,8 +85,9 @@ Options: `--port 4777`, `--no-open`, `--archived` (also archived desktop session
   screenshot when they reply"), the card is Done with a "Next step is yours" line instead.
 - **Working**: a turn is running. In a terminal, a turn with no progress for 90 s says it may be
   waiting for your permission.
-- **Running checks**: the turn is over but a job it started in the background has not reported
-  back yet, so the work is not finished.
+- **Running checks**: the turn is over but a job it started in the background (tests, a build, or
+  a helper agent working on its own) has not reported back yet, so the work is not finished. Helper
+  agents use tokens too: this is often why your limits keep going up while a session looks done.
 - **Done**: the turn is over and nothing is pending, with the session's own words on what it did.
   Sessions done for more than 14 days go into a closed "Older sessions" box. (The desktop app also
   labels many finished turns "ready for review"; the hub does not repeat that label, because a
