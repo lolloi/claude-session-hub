@@ -80,7 +80,7 @@ class NoteFinder:
             return False
 
     def resolve(self, ref: str) -> Optional[Path]:
-        if "/" in ref:
+        if "/" in ref or "\\" in ref:  # a path (Windows ones use backslashes)
             path = Path(ref).expanduser()
             if not path.is_file():
                 return None
