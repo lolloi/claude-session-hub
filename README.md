@@ -10,7 +10,7 @@ lose track: which one is still working, which one is only running tests, which o
 files Claude already writes on your computer and shows it all on a local page, with an optional
 notification when a session needs you.
 
-![Claude Session Hub: a session finishes and asks a question, a handoff note opens, then tokens and commits](docs/demo.gif)
+![Claude Session Hub: a session finishes and asks a question, a handoff note opens, then tokens and commits](https://raw.githubusercontent.com/lolloi/claude-session-hub/main/docs/demo.gif)
 
 *The built-in demo (`--demo`): made-up sessions, no real data. Here "Checkout API" finishes its turn
 with a question and moves to the top as "Waiting for you".*

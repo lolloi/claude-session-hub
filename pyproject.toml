@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "claude-session-hub"
 version = "0.1.0"
 description = "A local dashboard for all your Claude Code sessions: who is working, who is waiting for you."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "lolloi" }]
 requires-python = ">=3.9"
 dependencies = []
@@ -15,8 +16,9 @@ keywords = ["claude", "claude-code", "dashboard", "sessions", "anthropic"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Environment :: Web Environment",
-  "Operating System :: MacOS",
-  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Topic :: Software Development",
+  "Intended Audience :: Developers",
 ]
 
 [project.urls]
