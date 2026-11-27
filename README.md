@@ -80,7 +80,9 @@ Options: `--port 4777`, `--no-open`, `--archived` (also archived desktop session
 
 - **Waiting for you**: the session asked you something (a question card, the question in the
   desktop app's "next step" box, or, in a terminal, a turn that ends with a question) and you have
-  not answered, or the app marked it as blocked on you. This wins over every other state.
+  not answered, or the app marked it as blocked on you and its last words are a question. This
+  wins over every other state. When the app says "blocked" but nothing was asked ("send me the
+  screenshot when they reply"), the card is Done with a "Next step is yours" line instead.
 - **Working**: a turn is running. In a terminal, a turn with no progress for 90 s says it may be
   waiting for your permission.
 - **Running checks**: the turn is over but a job it started in the background has not reported

@@ -272,6 +272,7 @@ function card(s) {
       const doing = el("div", "doing", own ? s.said_first : s.doing);
       if (own && s.doing) doing.title = "Claude app summary: " + s.doing;
       if (own || s.doing) c.append(doing);
+      if (s.next_step) c.append(el("div", "left", "Next step is yours: " + s.next_step));
       if (s.left_question) {
         c.append(el("div", "left", "Closed before you answered: «" + s.left_question + "»"));
       }

@@ -146,8 +146,10 @@ class DesktopSessionTests(unittest.TestCase):
         return {s.title: s for s in S.load_desktop_sessions(self.desktop, self.projects, **kw)}
 
     def test_states(self):
-        self.add("local_1", "Blocked", [assistant("end_turn")],
+        self.add("local_1", "Blocked", [assistant("end_turn", [{"type": "text", "text": "Done. Which name should I use?"}])],
                  postTurnSummary={"status_category": "blocked", "needs_action": "Pick a name"})
+        self.add("local_5", "Later", [assistant("end_turn", [{"type": "text", "text": "Send me the screenshot when they reply."}])],
+                 postTurnSummary={"status_category": "blocked", "needs_action": "send the screenshot"})
         self.add("local_2", "Review", [assistant("end_turn")],
                  postTurnSummary={"status_category": "review_ready", "status_detail": "PR ready"})
         self.add("local_3", "Running", [user("go"), assistant("tool_use", [{"type": "tool_use", "name": "Edit"}])])
@@ -155,7 +157,9 @@ class DesktopSessionTests(unittest.TestCase):
                  postTurnSummary={"status_category": "completed", "status_detail": "fixed the bug"})
         got = self.load()
         self.assertEqual(got["Blocked"].state, "waiting")
-        self.assertEqual(got["Blocked"].needs, "Pick a name")
+        self.assertEqual(got["Blocked"].needs, "Which name should I use?")
+        # "Blocked" with nothing asked: the next move is yours, but no alarm.
+        self.assertEqual((got["Later"].state, got["Later"].next_step), ("idle", "send the screenshot"))
         self.assertEqual(got["Review"].state, "idle")  # "review_ready" from the app is just Done
         self.assertEqual(got["Running"].state, "working")
         self.assertEqual(got["Done"].state, "idle")
@@ -258,7 +262,8 @@ class DesktopSessionTests(unittest.TestCase):
 
     def test_waiting_sorted_first(self):
         self.add("local_1", "Idle", lastActivityAt=9_000_000)
-        self.add("local_2", "Blocked", postTurnSummary={"status_category": "blocked", "needs_action": "x"})
+        self.add("local_2", "Blocked", [assistant("end_turn", [{"type": "text", "text": "Is x right?"}])],
+                 postTurnSummary={"status_category": "blocked", "needs_action": "x"})
         order = [s.title for s in S.load_desktop_sessions(self.desktop, self.projects)]
         self.assertEqual(order[0], "Blocked")
 

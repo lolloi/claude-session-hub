@@ -148,6 +148,7 @@ class Session:
     points_to: str = ""                 # another session this one sends you to ("go to Evolution")
     cli_session_ids: list = field(default_factory=list)
     left_question: str = ""             # a terminal session closed while it was asking this
+    next_step: str = ""                 # the app says the next move is yours, but nothing was asked
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -592,10 +593,15 @@ def _session_from_desktop(data: dict, projects: Path, now: float, read_transcrip
     elif data.get("interruptedAwaitingPerson"):
         s.state, s.needs = "waiting", "Stopped and waiting for you"
         s.waiting_since = s.last_activity
-    elif summary_is_current and (category == "blocked" or needs):
-        # Prefer the session's own words (its last sentence) to the app's short summary.
-        s.state, s.needs = "waiting", s.said_last or needs or s.doing
+    elif summary_is_current and (category == "blocked" or needs) and s.said_last.rstrip().endswith("?"):
+        # The app says it is blocked on you and its last words are a question.
+        s.state, s.needs = "waiting", s.said_last
         s.waiting_since = s.last_activity
+    elif summary_is_current and (category == "blocked" or needs):
+        # The app also says "blocked" when the next move is yours but nothing was
+        # asked ("send me the screenshot when they reply"): Done, with that note.
+        s.state = "idle"
+        s.next_step = needs or summary.get("status_detail") or ""
     else:
         # The app also has a "review_ready" label, but it puts it on almost every
         # finished turn (even when the session is only waiting for a queued test):
