@@ -36,9 +36,7 @@ It works with sessions in the **Claude desktop app** (Code tab) and with session
 Needs Python 3.9 or newer and git 2.31 or newer. No other dependencies.
 
 ```bash
-git clone https://github.com/lolloi/claude-session-hub
-cd claude-session-hub
-python3 -m pip install .
+pipx install claude-session-hub
 claude-session-hub
 ```
 
@@ -48,7 +46,9 @@ The page opens at <http://127.0.0.1:4777>. To try it without your own sessions:
 claude-session-hub --demo
 ```
 
-Without installing: `PYTHONPATH=src python3 -m claude_session_hub`.
+Other ways: `uvx claude-session-hub` runs it without installing; `python3 -m pip install claude-session-hub`
+works too where your Python allows it (inside a virtual environment, for example). From a clone of
+this repository: `PYTHONPATH=src python3 -m claude_session_hub`.
 
 Options: `--port 4777`, `--no-open`, `--archived` (also archived desktop sessions), `--demo`,
 `--json` (print one snapshot and exit).
