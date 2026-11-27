@@ -106,3 +106,4 @@ dialog{margin:auto}
 .week-tokens b{color:var(--text)}
 .week-tokens .fine{opacity:.75}
 .card .left{color:var(--mut);font-size:13px;margin-top:6px}
+code{white-space:nowrap}

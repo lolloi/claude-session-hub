@@ -87,6 +87,7 @@ def build(root: Path) -> dict:
     _git(["add", "README.md"], repo)
     _git(["commit", "-q", "-m", "Start Shopfront"], repo, now - 30 * 86400)
 
+    token_events = []
     for i, spec in enumerate(SESSIONS):
         slug = spec["title"].split("·")[-1].strip().lower().replace(" ", "-")
         wt = repo / ".claude" / "worktrees" / slug
@@ -120,14 +121,18 @@ def build(root: Path) -> dict:
             for _ in range(rnd.randint(2, 5)):
                 n += 1
                 ts = now - d * 86400 - rnd.randint(3600, 8 * 3600)
+                if d == 0 and ts < midnight:  # just after midnight: keep today's answers on today
+                    ts = midnight + (now - midnight) * rnd.uniform(0.05, 0.6)
                 if ts > end:
                     ts = end - rnd.randint(60, 3000)
+                usage = {"input_tokens": rnd.randint(50, 900),
+                         "output_tokens": rnd.randint(2_000, 40_000),
+                         "cache_read_input_tokens": rnd.randint(2_000_000, 14_000_000),
+                         "cache_creation_input_tokens": rnd.randint(50_000, 600_000)}
+                token_events.append((ts, sum(usage.values())))
                 add("assistant", ts, {"id": f"msg_{cli[:8]}_{n}", "role": "assistant", "model": spec["model"],
                                       "stop_reason": "end_turn", "content": [{"type": "text", "text": "Working on it."}],
-                                      "usage": {"input_tokens": rnd.randint(50, 900),
-                                                "output_tokens": rnd.randint(2_000, 40_000),
-                                                "cache_read_input_tokens": rnd.randint(2_000_000, 14_000_000),
-                                                "cache_creation_input_tokens": rnd.randint(50_000, 600_000)}})
+                                      "usage": usage})
         recs.sort(key=lambda r: r["timestamp"])
         add("custom-title", end - 2000, customTitle=spec["title"])
 
@@ -198,17 +203,22 @@ def build(root: Path) -> dict:
                     "postTurnSummaryFor": last_uuid, "lastAssistantUuid": last_uuid}
             (desktop / f"{sid}.json").write_text(json.dumps(data), encoding="utf-8")
 
-    # Plan usage readings over two weeks, the last one 20 minutes ago.
-    samples, week, last_day = [], 30, None
-    for h in range(14 * 24, 0, -9):
+    # Plan usage readings over two weeks, the last one 20 minutes ago. The weekly
+    # percent follows the demo's own tokens, so the page's estimate adds up.
+    week_len = 7 * 86400
+    reset = now - 4 * 86400 - 5 * 3600  # this week started four days ago
+
+    def week_used(t):
+        start = reset - week_len * ((reset - t) // week_len + 1) if t < reset else reset
+        return sum(n for ts, n in token_events if start < ts <= t)
+
+    full = max(1, week_used(now)) / 0.46  # about 46 % used now
+    samples = []
+    for h in list(range(14 * 24, 0, -9)) + [1200 / 3600]:
         t = now - h * 3600
-        day = int(h // 24)
-        if last_day is not None and day == 6 and last_day == 7:
-            week = 0  # the weekly window starts again
-        last_day = day
-        week = min(97, week + rnd.randint(1, 4))
-        samples.append({"t": int(t * 1000), "org": ACCOUNT, "u": {"fh": rnd.randint(0, 70), "sd": week}})
-    samples.append({"t": int((now - 1200) * 1000), "org": ACCOUNT, "u": {"fh": 42, "sd": week + 2}})
+        pct = min(100, round(week_used(t) * 100 / full))
+        fh = 42 if h < 1 else rnd.randint(0, 70)
+        samples.append({"t": int(t * 1000), "org": ACCOUNT, "u": {"fh": fh, "sd": pct}})
     (app / "plan-usage-history.json").write_text(json.dumps({"version": 2, "samples": samples}), encoding="utf-8")
 
     return {

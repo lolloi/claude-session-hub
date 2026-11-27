@@ -86,7 +86,8 @@ function renderUsage(usage) {
   }));
   document.getElementById("days-label").textContent = "· last " + days.length + " days";
   const peak = days.reduce((a, b) => (sumOf(b) > sumOf(a) ? b : a));
-  note.textContent = "Peak: " + peak.day.slice(8, 10) + "/" + peak.day.slice(5, 7) + ", " + tokens(sumOf(peak)) + " tokens.";
+  note.textContent = sumOf(peak) ? "Peak: " + peak.day.slice(8, 10) + "/" + peak.day.slice(5, 7) + ", " +
+    tokens(sumOf(peak)) + " tokens." : "No tokens used in these 14 days.";
 
   const rows = Object.entries(days[days.length - 1].by_session).sort((a, b) => b[1] - a[1]);
   document.getElementById("today").replaceChildren(...(rows.length ? rows : [["", 0]]).map(([sid, n]) => {
