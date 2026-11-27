@@ -166,20 +166,20 @@ function renderLimits(lim) {
   setBar("lim-5h", "bar-5h", lim.five_hours);
   if (lim.five_hours_reset) document.getElementById("lim-5h").textContent = "reset since";
   setBar("lim-week", "bar-week", lim.week);
+  if (lim.week_reset) document.getElementById("lim-week").textContent = "reset since";
+  const old = lim.stale && lim.week !== null && lim.week !== undefined;
+  if (old) {
+    document.getElementById("lim-week").textContent = lim.week + "% · old reading";
+    document.getElementById("bar-week").className = "old";
+  }
   const wt = lim.week_tokens;
   const wtBox = document.getElementById("lim-week-tokens");
   wtBox.hidden = !wt;
   if (wt) {
     const parts = [el("b", "", tokens(wt.used)), document.createTextNode(" tokens used this week")];
-    if (wt.full) {
-      parts.push(document.createTextNode(" · about "), el("b", "", tokens(wt.full)),
-                 document.createTextNode(" at 100% "),
-                 el("span", "fine", "(estimate from your last 3 weeks)"));
-    }
     wtBox.replaceChildren(...parts);
     wtBox.title = "Week started " + when(wt.since) + ". Only Claude Code on this computer is counted: " +
-      "chats on claude.ai and other devices use the same limit. The limit is not counted in plain tokens " +
-      "(models weigh differently), so 100% is an estimate from " + wt.readings + " readings of the Claude app.";
+      "chats on claude.ai and other devices use the same limit.";
   }
   const svg = document.getElementById("lim-trend");
   const pts = lim.history.filter((h) => h.week !== null && h.week !== undefined);
@@ -207,6 +207,7 @@ function renderLimits(lim) {
   svg.replaceChildren(...parts);
   const bits = ["Read by the Claude app " + (Date.now() / 1000 - lim.read_at < 60 ? "just now" : ago(lim.read_at) + " ago") +
                 " (" + when(lim.read_at) + "). It checks only now and then."];
+  if (old) bits.push("Your use is higher by now; the hub cannot tell by how much.");
   if (lim.extra !== undefined && lim.extra !== null) bits.push("Extra usage: " + lim.extra + "%.");
   document.getElementById("lim-note").textContent = bits.join(" ");
 }

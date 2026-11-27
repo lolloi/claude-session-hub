@@ -26,7 +26,7 @@ with a question and moves to the top as "Waiting for you".*
 - **Tokens** per session and per day for the last 14 days.
 - **Commits each session landed on the main branch**, even after a rebase.
 - **Plan limits** (5-hour and weekly windows), as last seen by the Claude desktop app, with the
-  tokens used this week and an estimate of how many make 100%.
+  tokens used this week. A reading older than 6 hours is greyed out as "old reading".
 
 It works with sessions in the **Claude desktop app** (Code tab) and with sessions started with
 **`claude` in a terminal**.
@@ -114,12 +114,12 @@ before. Merge commits are not counted.
 **Plan limits.** The desktop app saves them only now and then, so the page always says when the
 reading was taken; a 5-hour reading older than 5 hours is not shown, since that window has reset.
 
-**Tokens this week.** Anthropic does not say how many tokens a plan allows, and the app saves only
-percentages. The hub finds when your week starts again from the readings (the weekly percent drops
-at the same time every week), adds up the tokens used since then, and estimates 100% as the median
-of "tokens so far ÷ percent" over the readings of the last 3 weeks. It is an estimate: the limit is
-not counted in plain tokens (models weigh differently), and chats on claude.ai or other devices use
-the same limit without showing up here.
+**Tokens this week.** The hub finds when your week starts again from the readings (the weekly
+percent drops at the same time every week) and adds up the tokens used since then. It does not turn
+tokens into a percent: tried on real data, the ratio between tokens and percent moved by 20-30%
+from one reading to the next and changed when the plan's limit changed, so a "percent now" guessed
+from tokens was off by more than 10 points. Chats on claude.ai or other devices use the same limit
+without showing up here.
 
 ## Limits
 

@@ -19,6 +19,7 @@ from typing import List, Optional, Sequence, Tuple
 from . import sessions as S
 
 HISTORY_DAYS = 14
+STALE_S = 6 * 3600
 WEEK = 7 * 86400
 STEP = 900          # the weekly reset time is found to the quarter of an hour
 ESTIMATE_WEEKS = 3  # readings from this week and the two before are used for the estimate
@@ -122,13 +123,19 @@ def read_limits(path: Optional[Path] = None, now: Optional[float] = None,
     read_at = last["t"] / 1000.0
     age = now - read_at
     readings = [(s["t"] / 1000.0, s["u"]["sd"]) for s in mine if isinstance(s["u"].get("sd"), (int, float))]
+    # A weekly percent read before this week began belongs to last week.
+    phase = weekly_reset_phase(readings)
+    week_reset = phase is not None and read_at < week_start(now, phase)
     return {
         "week_tokens": week_tokens(readings, events, now) if events is not None else None,
         "read_at": read_at,
         # A 5-hour window read more than 5 hours ago has reset since: the old number would mislead.
         "five_hours": last["u"].get("fh") if age < 5 * 3600 else None,
         "five_hours_reset": age >= 5 * 3600,
-        "week": last["u"].get("sd") if age < 7 * 86400 else None,
+        "week": last["u"].get("sd") if age < 7 * 86400 and not week_reset else None,
+        "week_reset": week_reset,
+        # Older than this, the reading is shown as old: the real number is higher by now.
+        "stale": age >= STALE_S,
         "extra": last["u"].get("xu"),
         "history": history,
     }

@@ -53,6 +53,12 @@ class LimitsTests(unittest.TestCase):
     def test_extra_usage(self):
         self.assertEqual(self.write([sample(1, 0, 100, xu=100)])["extra"], 100)
 
+    def test_old_reading_is_marked(self):
+        lim = self.write([sample(7, 10, 35)])
+        self.assertEqual(lim["week"], 35)
+        self.assertTrue(lim["stale"])
+        self.assertFalse(self.write([sample(1, 10, 35)])["stale"])
+
     def test_missing_or_broken_file(self):
         self.assertIsNone(read_limits(Path(self.tmp.name) / "nope.json", now=NOW))
         self.path.write_text("{", encoding="utf-8")
@@ -98,6 +104,19 @@ class WeekTokensTests(unittest.TestCase):
         self.assertEqual(got["used"], expected)
         self.assertGreaterEqual(got["readings"], 3)
         self.assertAlmostEqual(got["full"], self.full, delta=self.full * 0.25)
+
+    def test_reading_from_last_week_is_not_shown(self):
+        tmp = TempDir()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "h.json"
+        samples = [{"t": int(t * 1000), "org": "me", "u": {"fh": 0, "sd": pct}} for t, pct in self.readings]
+        path.write_text(json.dumps({"version": 2, "samples": samples}), encoding="utf-8")
+        last = self.readings[-1][0]
+        after_reset = week_start(last, weekly_reset_phase(self.readings)) + WEEK + 3600
+        lim = read_limits(path, now=after_reset)
+        self.assertTrue(lim["week_reset"])
+        self.assertIsNone(lim["week"])
+        self.assertFalse(read_limits(path, now=last + 60)["week_reset"])
 
     def test_no_drop_no_answer(self):
         self.assertIsNone(week_tokens([(NOW - 3600, 10), (NOW, 20)], self.events, NOW))
