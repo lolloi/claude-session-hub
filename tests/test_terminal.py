@@ -113,5 +113,39 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(ids, ["cli:t5"])
 
 
+    def live_entry(self, session_id, pid):
+        folder = Path(self.tmp.name) / "sessions"
+        folder.mkdir(exist_ok=True)
+        (folder / f"{pid}.json").write_text(json.dumps({"pid": pid, "sessionId": session_id, "status": "idle"}),
+                                            encoding="utf-8")
+
+    def asking(self, name):
+        self.write(name, [rec("user", "Check the folder", ago=60),
+                          rec("assistant", "Checked. Should I create ciao.txt?", stop="end_turn", ago=50)])
+
+    def test_open_terminal_session_still_waits(self):
+        self.asking("open1")
+        self.live_entry("open1", os.getpid())  # this test's own process: surely running
+        self.assertEqual(self.load()["cli:open1"].state, "waiting")
+
+    def test_closed_terminal_session_is_done(self):
+        # Its file is still there, but the process is gone: nobody can answer it any more.
+        self.asking("closed1")
+        self.live_entry("closed1", 2 ** 22 + 12345)  # above any real process number
+        s = self.load()["cli:closed1"]
+        self.assertEqual((s.state, s.needs), ("idle", ""))
+        self.assertEqual(s.left_question, "Should I create ciao.txt?")
+
+    def test_closed_without_a_file_is_done_too(self):
+        self.asking("closed2")
+        self.live_entry("someone-else", os.getpid())
+        self.assertEqual(self.load()["cli:closed2"].state, "idle")
+
+    def test_without_the_folder_nothing_changes(self):
+        # Older Claude Code: no running-session files, so the transcript alone decides.
+        self.asking("old1")
+        self.assertEqual(self.load()["cli:old1"].state, "waiting")
+
+
 if __name__ == "__main__":
     unittest.main()

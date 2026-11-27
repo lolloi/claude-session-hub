@@ -71,6 +71,60 @@ def projects_dir() -> Path:
     return base / "projects"
 
 
+def live_dir() -> Path:
+    """Folder where Claude Code keeps one small file per running session (<pid>.json)."""
+    return projects_dir().parent / "sessions"
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        # os.kill(pid, 0) would stop the process on Windows: ask without touching it.
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel32.CloseHandle(handle)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def live_cli_sessions(folder: Optional[Path] = None) -> Optional[dict]:
+    """Claude Code sessions whose process is running now: {session id: status}.
+
+    None when the folder is missing (an older Claude Code): then nothing can be
+    said about which sessions are closed. A file can outlive its process (a
+    closed terminal window), so the process itself is checked.
+    """
+    folder = folder or live_dir()
+    if not folder.is_dir():
+        return None
+    out = {}
+    for f in folder.glob("*.json"):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            pid = int(data.get("pid") or f.stem)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        sid = data.get("sessionId")
+        if sid and _pid_alive(pid):
+            out[sid] = data.get("status") or ""
+    return out
+
+
 # --------------------------------------------------------------------------- model
 
 @dataclass
@@ -93,6 +147,7 @@ class Session:
     said_last: str = ""                 # last sentence of that message (often the question)
     points_to: str = ""                 # another session this one sends you to ("go to Evolution")
     cli_session_ids: list = field(default_factory=list)
+    left_question: str = ""             # a terminal session closed while it was asking this
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -574,7 +629,7 @@ def entrypoint_of(path: Path) -> str:
     return _ENTRYPOINTS[key]
 
 
-def _session_from_transcript(path: Path, now: float) -> Optional[Session]:
+def _session_from_transcript(path: Path, now: float, live: Optional[dict] = None) -> Optional[Session]:
     if entrypoint_of(path) == "claude-desktop" and desktop_sessions_dir():
         return None  # a desktop session whose app record is gone (deleted): keep it hidden
     tail = tail_of(path)
@@ -615,6 +670,11 @@ def _session_from_transcript(path: Path, now: float) -> Optional[Session]:
         s.waiting_since = s.last_activity
     else:
         s.state = "idle"
+    if live is not None and source == "terminal" and cli_id not in live and s.state != "idle":
+        # Its `claude` has exited: nobody can answer it any more, and nothing runs.
+        if s.state == "waiting":
+            s.left_question = s.needs
+        s.state, s.needs, s.waiting_since, s.background = "idle", "", 0.0, []
     return s
 
 
@@ -626,6 +686,7 @@ def load_terminal_sessions(projects: Optional[Path] = None, exclude: Iterable = 
     if not projects.is_dir():
         return []
     skip = set(exclude)
+    live = live_cli_sessions(projects.parent / "sessions")
     out = []
     for path in projects.glob("*/*.jsonl"):
         if path.stem in skip:
@@ -635,7 +696,7 @@ def load_terminal_sessions(projects: Optional[Path] = None, exclude: Iterable = 
                 continue
         except OSError:
             continue
-        s = _session_from_transcript(path, now)
+        s = _session_from_transcript(path, now, live)
         if s:
             out.append(s)
     return out

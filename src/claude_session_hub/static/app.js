@@ -271,9 +271,12 @@ function card(s) {
       const doing = el("div", "doing", own ? s.said_first : s.doing);
       if (own && s.doing) doing.title = "Claude app summary: " + s.doing;
       if (own || s.doing) c.append(doing);
+      if (s.left_question) {
+        c.append(el("div", "left", "Closed before you answered: «" + s.left_question + "»"));
+      }
       if (s.state === "waiting" && s.needs && s.needs !== doing.textContent) {
         c.append(el("div", "needs", "Needs you: " + s.needs));
-      } else if (own && s.said_last) {
+      } else if (own && s.said_last && s.said_last !== s.left_question) {
         c.append(el("div", "said", s.said_last));
       }
       if (s.points_to) c.append(el("div", "goto", "→ Answer in the " + s.points_to + " window, not here"));

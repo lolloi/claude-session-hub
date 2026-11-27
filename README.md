@@ -69,6 +69,7 @@ Options: `--port 4777`, `--no-open`, `--archived` (also archived desktop session
 | Claude desktop app, Code sessions | `~/Library/Application Support/Claude/claude-code-sessions/` | name, model, folder, branch, the app's summary of the last turn |
 | Claude Code transcripts, end of each file | `~/.claude/projects/*/*.jsonl` (last 16 MB the first time, then only new lines) | is a turn running, is a question waiting, background jobs, the session's last words |
 | Transcripts of terminal sessions | `~/.claude/projects/*/*.jsonl` changed in the last 30 days | sessions started with `claude` in a terminal |
+| Running Claude Code sessions | `~/.claude/sessions/<pid>.json` (and whether that process still runs) | a terminal session whose `claude` has exited is Done, not waiting |
 | Transcripts, whole files | `~/.claude/projects/**/*.jsonl` (only new bytes are read) | tokens per session and per day, notes written, `git commit` times |
 | Git history of each session's repository | worktree reflogs and `git log <main branch>` | commits each session landed on the main branch |
 | Shared notes of Code sessions | `~/Library/Application Support/Claude/side-session-notes/` | each session's handoff note |
@@ -87,6 +88,8 @@ Options: `--port 4777`, `--no-open`, `--archived` (also archived desktop session
   Sessions done for more than 14 days go into a closed "Older sessions" box. (The desktop app also
   labels many finished turns "ready for review"; the hub does not repeat that label, because a
   session that really needs you asks a question, and then it is "Waiting for you".)
+  A terminal session whose `claude` has exited is Done too, even if it ended on a question:
+  nobody can answer it any more. The card keeps the question ("Closed before you answered").
 
 **Handoff notes.** A session's note is the note-like Markdown file it wrote most often: any `.md`
 in the desktop app's shared notes folder, or a file named like a note elsewhere (`HANDOFF.md`,
@@ -120,7 +123,7 @@ the same limit without showing up here.
 - Used daily on **macOS** with the Claude desktop app. The tests run on macOS, Linux and Windows
   (Python 3.9 and 3.13), but real use on Linux and Windows is still untested: reports welcome.
 - The desktop app's session files are not a documented format, so an app update may change them.
-  Terminal sessions only rely on Claude Code transcripts.
+  Terminal sessions rely on Claude Code transcripts and its running-session files.
 - If something looks wrong, please open an issue with what the page showed and what you expected.
 
 ## Development
