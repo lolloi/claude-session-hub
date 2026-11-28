@@ -22,6 +22,9 @@ with a question and moves to the top as "Waiting for you".*
   the card says so.
 - **What each session is doing**: working, running checks in the background (tests, a build),
   or done.
+- **Open ↗ on every card** takes you to that session in the Claude app (and so does a click on a
+  question in the "waiting for you" box). For a terminal session it copies the `claude --resume`
+  command instead.
 - **Its last handoff note**, if it keeps one (click to read it whole).
 - **Tokens** per session and per day for the last 14 days.
 - **Commits each session landed on the main branch**, even after a rebase.
@@ -128,6 +131,8 @@ without showing up here.
   (Python 3.9 and 3.13), but real use on Linux and Windows is still untested: reports welcome.
 - The desktop app's session files are not a documented format, so an app update may change them.
   Terminal sessions rely on Claude Code transcripts and its running-session files.
+  The Open ↗ button uses the same `claude://` link the app gives out for a session, which is not
+  documented either.
 - If something looks wrong, please open an issue with what the page showed and what you expected.
 
 ## Development

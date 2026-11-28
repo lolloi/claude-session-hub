@@ -219,6 +219,45 @@ function shortPath(p) {
   return (p || "").replace(/^\/(Users|home)\/[^/]+/, "~").replace(/^[A-Za-z]:\\Users\\[^\\]+/, "~");
 }
 
+// Desktop app sessions open in the app through the same claude:// link the app gives out for them
+// (not a documented format). Terminal sessions cannot be opened from a page: copy the resume command.
+function openLink(s) {
+  if (s.source === "terminal" || !s.id) return "";
+  return "claude://claude.ai/epitaxy/" + encodeURIComponent(s.id);
+}
+
+function resumeCommand(s) {
+  const id = (s.cli_session_ids || [])[0] || "";
+  if (!id) return "";
+  const q = (p) => "'" + String(p).replace(/'/g, "'\\''") + "'";
+  return (s.folder ? "cd " + q(s.folder) + " && " : "") + "claude --resume " + id;
+}
+
+function openButton(s) {
+  const url = openLink(s);
+  if (url) {
+    const a = el("a", "open", "Open ↗");
+    a.href = url;
+    a.title = "Open this session in the Claude app";
+    return a;
+  }
+  const cmd = resumeCommand(s);
+  if (!cmd) return null;
+  const b = el("button", "open", "Copy ↗");
+  b.type = "button";
+  b.title = "Copy the command that resumes it in a terminal:\n" + cmd;
+  b.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      b.textContent = "Copied";
+    } catch (e) {
+      b.textContent = "Copy failed";
+    }
+    setTimeout(() => { b.textContent = "Copy ↗"; }, 1500);
+  });
+  return b;
+}
+
 function renderAlert(sessions) {
   const waiting = sessions.filter((s) => s.state === "waiting");
   const box = document.getElementById("alert");
@@ -230,7 +269,10 @@ function renderAlert(sessions) {
   ul.replaceChildren(
     ...waiting.map((s) => {
       const li = el("li");
-      li.append(el("span", "", `${s.title} — «${s.needs}» `));
+      const url = openLink(s);
+      const what = el(url ? "a" : "span", url ? "alert-link" : "", `${s.title} — «${s.needs}»`);
+      if (url) { what.href = url; what.title = "Open this session in the Claude app"; }
+      li.append(what, document.createTextNode(" "));
       if (s.points_to) li.append(el("span", "goto", "→ answer in " + s.points_to + " "));
       li.append(el("span", "when", `· ${ago(s.waiting_since || s.last_activity)}`));
       return li;
@@ -267,6 +309,8 @@ function card(s) {
       }
       const label = s.state === "idle" ? `Done · ${ago(s.last_activity)}` : STATE_LABEL[s.state];
       top.append(el("span", `pill p-${s.state}`, label));
+      const open = openButton(s);
+      if (open) top.append(open);
       c.append(top);
       // In its own words when the turn is over; the app's short summary stays as a tooltip.
       const own = s.state !== "working" && s.said_first;
