@@ -4,6 +4,9 @@
 
 **See all your Claude Code sessions in one page, and know at a glance which one is waiting for you.**
 
+Local, read-only and free: it reads the files Claude already writes on your computer and shows
+them on a page at `127.0.0.1`. Nothing is sent anywhere.
+
 If you run several Claude Code sessions at once (one per feature, one per role…), it is easy to
 lose track: which one is still working, which one is only running tests, which one finished, and
 **which one has been waiting for your answer for twenty minutes**. Claude Session Hub reads the
@@ -12,13 +15,19 @@ notification when a session needs you.
 
 ![Claude Session Hub: a session finishes and asks a question, a handoff note opens, then tokens and commits](https://raw.githubusercontent.com/lolloi/claude-session-hub/main/docs/demo.gif)
 
-*The built-in demo (`--demo`): made-up sessions, no real data. Here "Checkout API" finishes its turn
-with a question and moves to the top as "Waiting for you".*
+*The built-in demo (`--demo`): made-up sessions, no real data. "Checkout API" finishes its turn with
+a question and joins "waiting for you", below the session that has waited longer. Then a handoff
+note, and tokens, each session's share of this week's work and commits.*
+
+```bash
+pipx install claude-session-hub
+claude-session-hub          # or: claude-session-hub --demo
+```
 
 ## What you see
 
-- **Who is waiting for you**, on top, with the question in the session's own words, and a
-  notification if you want one. If a session tells you to answer in another session's window,
+- **Who is waiting for you**, on top, longest wait first, with the question in the session's own
+  words, and a notification if you want one. If a session tells you to answer in another session's window,
   the card says so.
 - **What each session is doing**: working, running checks in the background (tests, a build),
   or done.
@@ -109,7 +118,8 @@ transcript; sub-agents count toward their parent session. Most tokens are usuall
 "Share of this week's work" is a session's part of everything done since your plan's week began,
 with every token weighed by its API price (cache re-reads count little, Opus more than Sonnet).
 It tells you which session is using your limit, not how close you are to it: the plan percent
-shown is only ever the one the Claude app reports.
+shown is only ever the one the Claude app reports. For the percent right now, run `/usage` in
+Claude Code.
 
 **Commits.** Git does not record which session wrote a commit, and commits are often rebased
 before they reach `main` (new hash, same subject). The hub reads the commits each session made
