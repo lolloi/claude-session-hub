@@ -258,8 +258,13 @@ function openButton(s) {
   return b;
 }
 
+// Who has waited longest goes first: that is the one to answer before the others.
+const waitedSince = (s) => s.waiting_since || s.last_activity || 0;
+
 function renderAlert(sessions) {
-  const waiting = sessions.filter((s) => s.state === "waiting");
+  const waiting = sessions
+    .filter((s) => s.state === "waiting")
+    .sort((a, b) => waitedSince(a) - waitedSince(b));
   const box = document.getElementById("alert");
   box.hidden = waiting.length === 0;
   if (!waiting.length) return;
@@ -274,7 +279,7 @@ function renderAlert(sessions) {
       if (url) { what.href = url; what.title = "Open this session in the Claude app"; }
       li.append(what, document.createTextNode(" "));
       if (s.points_to) li.append(el("span", "goto", "→ answer in " + s.points_to + " "));
-      li.append(el("span", "when", `· ${ago(s.waiting_since || s.last_activity)}`));
+      li.append(el("span", "when", `· ${ago(waitedSince(s))}`));
       return li;
     })
   );
