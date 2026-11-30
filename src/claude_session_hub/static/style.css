@@ -22,6 +22,8 @@ h1{font-size:19px;font-weight:650;letter-spacing:-.2px}
 .alert ul{list-style:none;padding:0;display:grid;gap:6px;margin-top:6px}
 .alert li .when{color:var(--mut)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px}
+.cards{align-items:start}
+.cards .card-col{display:flex;flex-direction:column;gap:14px;min-width:0}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:9px;min-width:0}
 .card.waiting{border-color:color-mix(in srgb,var(--amber) 55%,transparent)}
 .top{display:flex;align-items:center;gap:8px;min-width:0}

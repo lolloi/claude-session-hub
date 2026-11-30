@@ -283,13 +283,36 @@ function renderAlert(sessions) {
 // Idle sessions not used for this long go into the closed "Older sessions" box.
 const OLDER_DAYS = 14;
 
+// Cards go in columns, each one under the shortest column, so a short card never
+// leaves a hole next to a tall one. The order stays: first cards at the top, left to right.
+const CARD_MIN = 380, CARD_GAP = 14;
+function stack(grid, cards) {
+  if (cards) grid.cards = cards;
+  const n = Math.max(1, Math.floor((grid.clientWidth + CARD_GAP) / (CARD_MIN + CARD_GAP)));
+  const cols = Array.from({ length: n }, () => el("div", "card-col"));
+  grid.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+  grid.replaceChildren(...cols);
+  // Heights are added up card by card: a column's own height can be stretched by the grid.
+  const heights = cols.map(() => 0);
+  for (const c of grid.cards || []) {
+    const i = heights.indexOf(Math.min(...heights));
+    cols[i].append(c);
+    heights[i] += c.offsetHeight + CARD_GAP;
+  }
+}
+let restackTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(restackTimer);
+  restackTimer = setTimeout(() => document.querySelectorAll(".cards").forEach((g) => stack(g)), 150);
+});
+
 function renderCards(sessions) {
   const cutoff = Date.now() / 1000 - OLDER_DAYS * 86400;
   const isOld = (s) => s.state === "idle" && s.last_activity < cutoff;
   const recent = sessions.filter((s) => !isOld(s));
   const older = sessions.filter(isOld);
-  document.getElementById("cards").replaceChildren(...recent.map(card));
-  document.getElementById("older-cards").replaceChildren(...older.map(card));
+  stack(document.getElementById("cards"), recent.map(card));
+  stack(document.getElementById("older-cards"), older.map(card));
   const box = document.getElementById("older");
   box.hidden = older.length === 0;
   document.getElementById("older-title").textContent =
@@ -425,7 +448,10 @@ notifyBox.addEventListener("change", async () => {
 
 const olderBox = document.getElementById("older");
 olderBox.open = localStorage.getItem("hub-older-open") === "1";
-olderBox.addEventListener("toggle", () => localStorage.setItem("hub-older-open", olderBox.open ? "1" : "0"));
+olderBox.addEventListener("toggle", () => {
+  localStorage.setItem("hub-older-open", olderBox.open ? "1" : "0");
+  if (olderBox.open) stack(document.getElementById("older-cards"));  // it had no width while closed
+});
 
 document.getElementById("note-close").addEventListener("click", () => document.getElementById("note-dialog").close());
 
