@@ -126,6 +126,33 @@ def scan_file(path: Path, prev: Optional[dict] = None) -> dict:
     return out
 
 
+# Dollars per million tokens: input, output, cache read, cache write (5-minute cache),
+# from Anthropic's public API prices. Only the ratios matter: they weigh tokens so that
+# a cache re-read counts much less than an answer, and Opus more than Sonnet.
+PRICES = (
+    ("fable-5-2", (8.0, 40.0, 0.20, 10.0)),
+    ("fable", (10.0, 50.0, 1.0, 12.5)),
+    ("mythos", (10.0, 50.0, 1.0, 12.5)),
+    ("opus-5-5", (4.0, 20.0, 0.20, 5.0)),
+    ("opus", (5.0, 25.0, 0.50, 6.25)),
+    ("sonnet-5-5", (2.0, 10.0, 0.10, 2.5)),
+    ("sonnet-5", (2.0, 10.0, 0.20, 2.5)),
+    ("sonnet", (3.0, 15.0, 0.30, 3.75)),
+    ("haiku-5-5", (0.10, 0.50, 0.01, 0.125)),
+    ("haiku", (1.0, 5.0, 0.10, 1.25)),
+)
+DEFAULT_PRICE = dict(PRICES)["opus-5-5"]
+
+
+def weight(model: str, toks) -> float:
+    """Tokens of one answer weighed by price (dollars at API prices)."""
+    model = model or ""
+    if model.startswith("<"):  # "<synthetic>": written by Claude Code, not a model
+        return 0.0
+    price = next((p for key, p in PRICES if key in model), DEFAULT_PRICE)
+    return sum(n * p for n, p in zip(toks, price)) / 1e6
+
+
 def cache_file() -> Path:
     env = os.environ.get("CLAUDE_SESSION_HUB_CACHE")
     if env:
@@ -226,11 +253,14 @@ class UsageIndex:
                     seen[mid] = (ts, sum(toks))
         return list(seen.values())
 
-    def totals(self, owner_to_session: Dict[str, str], days: int = 14) -> dict:
+    def totals(self, owner_to_session: Dict[str, str], days: int = 14,
+               plan_week_since: Optional[float] = None) -> dict:
         """Add everything up.
 
         ``owner_to_session`` maps CLI session ids to hub session ids (desktop
         sessions); other transcripts are grouped as their own session.
+        ``plan_week_since`` is when the plan's week began: each session gets
+        ``plan_week_share``, its percent of the price-weighed work done since then.
         """
         with self.lock:
             files = dict(self.files)
@@ -252,17 +282,19 @@ class UsageIndex:
             if sid.startswith("cli:") and sid not in names and scan["cwd"]:
                 names[sid] = Path(scan["cwd"]).name
             agg = per_session.setdefault(sid, {"today": 0, "today_output": 0, "week": 0, "all": 0,
-                                               "api_value": 0.0, "last": 0.0})
+                                               "api_value": 0.0, "last": 0.0, "plan_week_value": 0.0})
             if path.parent.name != "subagents":
                 note_refs[sid].extend(scan.get("note_refs", []))
                 commit_calls[sid].extend(scan.get("commit_calls", []))
             if scan["cost"] and path.parent.name != "subagents":
                 agg["api_value"] += float(scan["cost"])
-            for mid, ts, _model, toks in scan["msgs"]:
+            for mid, ts, model, toks in scan["msgs"]:
                 if mid in seen:
                     continue
                 seen.add(mid)
                 total = sum(toks)
+                if plan_week_since is not None and ts and ts >= plan_week_since:
+                    agg["plan_week_value"] += weight(model, toks)
                 day = day_of(ts) if ts else ""
                 agg["all"] += total
                 agg["last"] = max(agg["last"], ts)
@@ -273,6 +305,11 @@ class UsageIndex:
                     agg["week"] += total
                 if day >= first_day:
                     per_day[day][sid] += total
+        week_total = sum(a["plan_week_value"] for a in per_session.values())
+        for agg in per_session.values():
+            share = agg.pop("plan_week_value")
+            if plan_week_since is not None and week_total > 0 and share > 0:
+                agg["plan_week_share"] = round(share * 100 / week_total, 1)
         day_list = []
         for i in range(days - 1, -1, -1):
             d = day_of(self.clock() - i * 86400)

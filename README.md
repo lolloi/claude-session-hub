@@ -26,7 +26,7 @@ with a question and moves to the top as "Waiting for you".*
   question in the "waiting for you" box). For a terminal session it copies the `claude --resume`
   command instead.
 - **Its last handoff note**, if it keeps one (click to read it whole).
-- **Tokens** per session and per day for the last 14 days.
+- **Tokens** per session and per day for the last 14 days, and each session's **share of this week's work**.
 - **Commits each session landed on the main branch**, even after a rebase.
 - **Plan limits** (5-hour and weekly windows), as last seen by the Claude desktop app, with the
   tokens used this week. A reading older than 6 hours is greyed out as "old reading".
@@ -105,9 +105,11 @@ never count.
 
 **Tokens.** Each answer is counted once, even when it is copied into a resumed or forked
 transcript; sub-agents count toward their parent session. Most tokens are usually cache reads
-(Claude re-reading the conversation), which weigh much less on plan limits than new text. The
-"≈ $ at API prices" figure is what Claude Code itself computes; on a Pro or Max plan you do not
-pay it.
+(Claude re-reading the conversation), which weigh much less on plan limits than new text.
+"Share of this week's work" is a session's part of everything done since your plan's week began,
+with every token weighed by its API price (cache re-reads count little, Opus more than Sonnet).
+It tells you which session is using your limit, not how close you are to it: the plan percent
+shown is only ever the one the Claude app reports.
 
 **Commits.** Git does not record which session wrote a commit, and commits are often rebased
 before they reach `main` (new hash, same subject). The hub reads the commits each session made

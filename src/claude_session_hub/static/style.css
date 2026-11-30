@@ -60,6 +60,7 @@ td{padding:4px 0;border-bottom:1px solid var(--line)}
 td:last-child{text-align:right;color:var(--mut);white-space:nowrap;padding-left:8px}
 .foot b{color:var(--text);font-weight:600}
 .foot .stats{display:flex;flex-wrap:wrap;gap:4px 14px;width:100%}
+.foot .stats .share{color:var(--amber)}
 [hidden]{display:none !important}
 
 .note{background:color-mix(in srgb,var(--bg) 70%,var(--panel));border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;cursor:pointer;text-align:left;color:inherit;font:inherit}

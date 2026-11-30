@@ -134,3 +134,58 @@ class IncrementalAndCacheTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def priced(mid, ts, model, out=0, inp=0, cache_read=0):
+    return {"type": "assistant", "timestamp": ts, "cwd": "/tmp/proj",
+            "message": {"id": mid, "model": model, "role": "assistant",
+                        "usage": {"input_tokens": inp, "output_tokens": out,
+                                  "cache_read_input_tokens": cache_read, "cache_creation_input_tokens": 0}}}
+
+
+class PlanWeekShareTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TempDir()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def totals(self, since):
+        idx = UsageIndex(self.root, clock=lambda: NOW)
+        idx.refresh()
+        return idx.totals({"a": "A", "b": "B"}, plan_week_since=since)
+
+    def test_share_weighs_tokens_by_price(self):
+        # Same output tokens, but Opus 5.5 costs twice Sonnet 5.5: 2/3 and 1/3.
+        write(self.root / "p" / "a.jsonl", [priced("m1", iso(1), "claude-opus-5-5", out=1000)])
+        write(self.root / "p" / "b.jsonl", [priced("m2", iso(1), "claude-sonnet-5-5", out=1000)])
+        t = self.totals(NOW - 3 * 86400)
+        self.assertAlmostEqual(t["per_session"]["A"]["plan_week_share"], 66.7)
+        self.assertAlmostEqual(t["per_session"]["B"]["plan_week_share"], 33.3)
+
+    def test_cache_reads_count_little(self):
+        # 1000 output tokens outweigh 20,000 cache re-reads on the same model.
+        write(self.root / "p" / "a.jsonl", [priced("m1", iso(1), "claude-opus-5-5", out=1000)])
+        write(self.root / "p" / "b.jsonl", [priced("m2", iso(1), "claude-opus-5-5", cache_read=20000)])
+        t = self.totals(NOW - 3 * 86400)
+        self.assertGreater(t["per_session"]["A"]["plan_week_share"], 80)
+
+    def test_only_since_the_week_began(self):
+        write(self.root / "p" / "a.jsonl", [priced("m1", iso(5), "claude-opus-5-5", out=1000)])
+        write(self.root / "p" / "b.jsonl", [priced("m2", iso(1), "claude-opus-5-5", out=1000)])
+        t = self.totals(NOW - 3 * 86400)
+        self.assertNotIn("plan_week_share", t["per_session"]["A"])
+        self.assertEqual(t["per_session"]["B"]["plan_week_share"], 100.0)
+
+    def test_no_share_without_a_week_start(self):
+        write(self.root / "p" / "a.jsonl", [priced("m1", iso(1), "claude-opus-5-5", out=1000)])
+        t = self.totals(None)
+        self.assertNotIn("plan_week_share", t["per_session"]["A"])
+
+    def test_unknown_model_counts_as_opus_and_synthetic_as_nothing(self):
+        write(self.root / "p" / "a.jsonl", [priced("m1", iso(1), "claude-new-thing", out=1000)])
+        write(self.root / "p" / "b.jsonl", [priced("m2", iso(1), "<synthetic>", out=1000)])
+        t = self.totals(NOW - 3 * 86400)
+        self.assertEqual(t["per_session"]["A"]["plan_week_share"], 100.0)
+        self.assertNotIn("plan_week_share", t["per_session"]["B"])

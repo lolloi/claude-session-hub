@@ -359,9 +359,12 @@ function card(s) {
         const t = el("span"); t.append(el("b", "", tokens(s.tokens.today)), document.createTextNode(" tokens today"));
         const w = el("span"); w.append(el("b", "", tokens(s.tokens.week)), document.createTextNode(" last 7 days"));
         stats.append(t, w);
-        if (s.tokens.api_value >= 1) {
-          const v = el("span", "", "≈ $" + Math.round(s.tokens.api_value) + " at API prices");
-          v.title = "What this session would cost at pay-as-you-go API prices, as counted by Claude Code. On a Pro or Max plan you do not pay this.";
+        const share = s.tokens.plan_week_share;
+        if (share !== undefined && share !== null) {
+          const v = el("span", "share");
+          v.append(el("b", "", (share < 1 ? "<1" : String(Math.round(share))) + "%"), document.createTextNode(" of this week\u2019s work"));
+          v.title = "This session's part of all the work done since your plan's week began, with every token weighed by its API price: " +
+            "cache re-reads count little, Opus counts more than Sonnet. It is not a percent of your plan.";
           stats.append(v);
         }
         foot.append(stats);

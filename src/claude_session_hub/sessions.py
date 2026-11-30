@@ -814,7 +814,8 @@ def snapshot(include_archived: bool = False, usage_index=None) -> dict:
     out["limits"] = read_limits(events=usage_index.token_events() if ready else None)
     if usage_index is not None:
         owners = {cli: x.id for x in everything for cli in x.cli_session_ids if cli}
-        totals = usage_index.totals(owners)
+        week = (out["limits"] or {}).get("week_tokens") or {}
+        totals = usage_index.totals(owners, plan_week_since=week.get("since"))
         names = {x.id: x.title for x in everything}
         names.update({k: v for k, v in totals["names"].items() if k not in names})
         from .notes import NoteFinder, preview
