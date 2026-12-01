@@ -808,6 +808,13 @@ def snapshot(include_archived: bool = False, usage_index=None) -> dict:
         "usage": None,
         "limits": None,
     }
+    from .autostart import blocked_folders
+
+    out["blocked_folders"] = blocked_folders(x.folder for x in sessions)
+    if out["blocked_folders"]:
+        import sys
+
+        out["python"] = str(Path(sys.executable).resolve())
     from .limits import read_limits
 
     ready = usage_index is not None and usage_index.ready

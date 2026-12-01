@@ -21,8 +21,16 @@ def main(argv=None) -> int:
     p.add_argument("--archived", action="store_true", help="also show archived sessions")
     p.add_argument("--json", action="store_true", help="print one snapshot as JSON and exit")
     p.add_argument("--demo", action="store_true", help="show made-up sessions instead of yours (to try it out)")
+    p.add_argument("--autostart", action="store_true",
+                   help="start it on its own at login and keep it running, without a terminal")
+    p.add_argument("--no-autostart", action="store_true", help="undo --autostart")
     p.add_argument("--version", action="version", version=__version__)
     args = p.parse_args(argv)
+
+    if args.autostart or args.no_autostart:
+        from . import autostart
+
+        return autostart.install(args.port, args.archived) if args.autostart else autostart.remove()
 
     demo_dir = None
     if args.demo:
@@ -51,6 +59,11 @@ def main(argv=None) -> int:
         return 1
     url = f"http://127.0.0.1:{args.port}/"
     print(f"Claude Session Hub on {url}  (Ctrl+C to stop)")
+    from . import autostart
+
+    if not args.demo and not autostart.running_as_service() and not autostart.installed():
+        print("Tip: it stops when you close this terminal. To keep it on and start it at login:"
+              "  claude-session-hub --autostart")
     if not args.no_open:
         webbrowser.open(url)
     try:

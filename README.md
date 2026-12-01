@@ -52,7 +52,20 @@ pipx install claude-session-hub
 claude-session-hub
 ```
 
-The page opens at <http://127.0.0.1:4777>. To try it without your own sessions:
+The page opens at <http://127.0.0.1:4777>. It stays on while that terminal is open. To keep it on
+without a terminal, and start it by itself when you log in:
+
+```bash
+claude-session-hub --autostart
+```
+
+It is registered with your system's own service manager (a LaunchAgent on macOS, a systemd user
+service on Linux, a hidden script in the Startup folder on Windows), and on macOS and Linux it is
+started again if it stops. `claude-session-hub --no-autostart` removes it. On macOS, if your
+projects are in Desktop, Documents or Downloads, the background copy may not be allowed to read
+them: the page says so and shows how to allow it.
+
+To try it without your own sessions:
 
 ```bash
 claude-session-hub --demo
@@ -62,7 +75,7 @@ Other ways: `uvx claude-session-hub` runs it without installing; `python3 -m pip
 works too where your Python allows it (inside a virtual environment, for example). From a clone of
 this repository: `PYTHONPATH=src python3 -m claude_session_hub`.
 
-Options: `--port 4777`, `--no-open`, `--archived` (also archived desktop sessions), `--demo`,
+Options: `--port 4777`, `--no-open`, `--autostart` / `--no-autostart`, `--archived` (also archived desktop sessions), `--demo`,
 `--json` (print one snapshot and exit).
 
 ## Privacy

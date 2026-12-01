@@ -27,6 +27,14 @@
   </div>
 </section>
 
+<section class="alert blocked" id="blocked" hidden>
+  <div class="ic" aria-hidden="true">🔒</div>
+  <div>
+    <b>macOS does not let the background copy read <span id="blocked-list"></span></b>
+    <p class="fine">Sessions in those folders show without git details (branch, commits). To allow it: System Settings → Privacy &amp; Security → Full Disk Access → + → press ⌘⇧G and paste <code id="blocked-python"></code>, then turn it on. Or move those projects out of Desktop, Documents and Downloads.</p>
+  </div>
+</section>
+
 <div class="layout">
 <main>
   <div class="cards" id="cards"></div>

@@ -261,6 +261,15 @@ function openButton(s) {
 // Who has waited longest goes first: that is the one to answer before the others.
 const waitedSince = (s) => s.waiting_since || s.last_activity || 0;
 
+function renderBlocked(data) {
+  const folders = data.blocked_folders || [];
+  const box = document.getElementById("blocked");
+  box.hidden = folders.length === 0;
+  if (!folders.length) return;
+  document.getElementById("blocked-list").textContent = folders.join(", ");
+  document.getElementById("blocked-python").textContent = data.python || "python3";
+}
+
 function renderAlert(sessions) {
   const waiting = sessions
     .filter((s) => s.state === "waiting")
@@ -426,6 +435,7 @@ async function refresh() {
     document.getElementById("sub").textContent =
       `${sessions.length} sessions · ${active} active · read-only, local, free`;
     renderAlert(sessions);
+    renderBlocked(data);
     renderCards(sessions);
     renderLimits(data.limits);
     renderUsage(data.usage);
