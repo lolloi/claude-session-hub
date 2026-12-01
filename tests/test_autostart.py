@@ -38,7 +38,7 @@ class FileTests(unittest.TestCase):
         self.assertTrue(data["RunAtLoad"])
         self.assertTrue(data["KeepAlive"])
         self.assertEqual(data["EnvironmentVariables"], self.env)
-        self.assertEqual(data["StandardOutPath"], "/tmp/log & x")
+        self.assertEqual(data["StandardOutPath"], str(Path("/tmp/log & x")))
 
     def test_systemd_unit_quotes_paths_with_spaces(self):
         text = autostart.unit_text(self.cmd, self.env)
