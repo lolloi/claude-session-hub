@@ -12,8 +12,9 @@ Read-only, like the hub page: a key press only opens a session, it never answers
 
 1. Install and start claude-session-hub on the same computer (it must stay on):
    `pip install claude-session-hub`, then `claude-session-hub --autostart`.
-2. Double-click `io.github.lolloi.sessionhub.streamDeckPlugin` (from the release, or build it below).
-   The Stream Deck app installs it.
+2. Download `io.github.lolloi.sessionhub.streamDeckPlugin` from the latest `streamdeck-v…` release
+   (https://github.com/lolloi/claude-session-hub/releases?q=streamdeck) and double-click it.
+   The Stream Deck app installs it. Nothing to configure.
 3. In the Stream Deck app, find **Claude Session Hub** in the action list and drag
    **Session** onto as many keys as you like, and **Waiting for you** onto one key.
 

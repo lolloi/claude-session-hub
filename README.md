@@ -92,6 +92,10 @@ this repository: `PYTHONPATH=src python3 -m claude_session_hub`.
 Options: `--port 4777`, `--no-open`, `--autostart` / `--no-autostart`, `--archived` (also archived desktop sessions), `--demo`,
 `--json` (print one snapshot and exit).
 
+**Stream Deck (new, not yet tried on a real one):** a plugin shows your sessions on the keys, coloured by state,
+and a press opens one in the Claude app. Download it from the
+[releases](https://github.com/lolloi/claude-session-hub/releases?q=streamdeck) and see [streamdeck/](streamdeck/README.md).
+
 ## Privacy
 
 - **Read-only.** It only reads files Claude and git already have on your computer, and runs only

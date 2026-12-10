@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   build:
+    # Stream Deck plugin releases (tags streamdeck-v…) only carry the plugin file: nothing goes to PyPI.
+    if: ${{ !startsWith(github.event.release.tag_name || github.ref_name, 'streamdeck-') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
