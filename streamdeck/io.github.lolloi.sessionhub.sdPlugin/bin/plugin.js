@@ -1,6 +1,6 @@
 // Claude Session Hub for Stream Deck.
 //
-// Reads the local claude-session-hub page (http://127.0.0.1:4777/api/snapshot)
+// Reads the local claude-session-hub page (http://127.0.0.1:4777/api/sessions, a light list)
 // and shows your Claude Code sessions on the keys. Read-only: pressing a key
 // only opens a session in the Claude app; it never sends anything to a session.
 //
@@ -153,14 +153,17 @@ function connect(port, onOpen, onMessage, onClose) {
 
 // --------------------------------------------------------------- hub
 
-function fetchSnapshot() {
+// claude-session-hub 0.1.7+ has the light /api/sessions; older ones only the full /api/snapshot.
+let path = "/api/sessions";
+
+function getJson(p) {
   return new Promise((resolve) => {
     const req = http.get(
-      { host: "127.0.0.1", port: HUB_PORT, path: "/api/snapshot", timeout: 10000 },
+      { host: "127.0.0.1", port: HUB_PORT, path: p, timeout: 10000 },
       (res) => {
         if (res.statusCode !== 200) {
           res.resume();
-          resolve(null);
+          resolve(res.statusCode === 404 ? 404 : null);
           return;
         }
         const chunks = [];
@@ -177,6 +180,15 @@ function fetchSnapshot() {
     req.on("timeout", () => req.destroy());
     req.on("error", () => resolve(null));
   });
+}
+
+async function fetchSnapshot() {
+  let data = await getJson(path);
+  if (data === 404 && path === "/api/sessions") {
+    path = "/api/snapshot";
+    data = await getJson(path);
+  }
+  return data && data !== 404 ? data : null;
 }
 
 const RANK = { waiting: 0, working: 1, background: 1, idle: 2 };
@@ -273,7 +285,8 @@ function openUrl(url) {
 
 function sessionUrl(s) {
   if (s.source === "desktop" && SAFE_ID.test(s.id)) {
-    return `claude://code/continue?session=${encodeURIComponent(s.id)}`;
+    // The link the Claude app itself gives out for a session: it opens that session directly.
+    return `claude://claude.ai/epitaxy/${encodeURIComponent(s.id)}`;
   }
   // Sessions run with `claude` in a terminal cannot be opened by a link: show them on the hub page.
   return `http://127.0.0.1:${HUB_PORT}/`;

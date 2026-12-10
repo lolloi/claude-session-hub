@@ -1,4 +1,4 @@
-"""Tiny local web server: the page plus one JSON endpoint. Listens on 127.0.0.1 only."""
+"""Tiny local web server: the page plus a few JSON endpoints. Listens on 127.0.0.1 only."""
 
 from __future__ import annotations
 
@@ -47,6 +47,14 @@ class Handler(SimpleHTTPRequestHandler):
             snap = sessions.snapshot(self.include_archived, self.usage_index)
             Handler.note_paths = {s["id"]: s["note"]["path"] for s in snap["sessions"] if s.get("note")}
             body = json.dumps(snap).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/api/sessions":
+            body = json.dumps(sessions.light_snapshot(self.include_archived)).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))

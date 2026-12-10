@@ -7,11 +7,13 @@ Your Claude Code sessions on Stream Deck keys:
 - **Waiting for you** key: how many sessions are waiting. Press it to open the Claude app's list of waiting sessions.
 
 Read-only, like the hub page: a key press only opens a session, it never answers or stops one.
+The plugin asks the hub for a small list of sessions (`/api/sessions`) every 5 seconds, and stops asking when none of its keys is on screen.
 
 ## Install
 
-1. Install and start claude-session-hub on the same computer (it must stay on):
-   `pip install claude-session-hub`, then `claude-session-hub --autostart`.
+1. Install and start claude-session-hub 0.1.7 or newer on the same computer (it must stay on):
+   `pip install -U claude-session-hub`, then `claude-session-hub --autostart`.
+   (An older hub works too, but the plugin then asks for the full page data every 5 s, which costs more CPU.)
 2. Download `io.github.lolloi.sessionhub.streamDeckPlugin` from the latest `streamdeck-v…` release
    (https://github.com/lolloi/claude-session-hub/releases?q=streamdeck) and double-click it.
    The Stream Deck app installs it. Nothing to configure.

@@ -27,10 +27,15 @@ MATCH_WINDOW_S = 20 * 60   # a commit up to 20 min after `git commit` was starte
 REFLOG_KINDS = ("commit:", "commit (amend):", "commit (initial):")
 
 
+# On Windows the hub runs in the background with pythonw (no console), so every git call
+# would flash a new console window: ask Windows not to create one.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
 def git(args: List[str], cwd: str, timeout: float = 10.0) -> Optional[str]:
     try:
         out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
-                             env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C"})
+                             env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C"}, creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return None
     return out.stdout if out.returncode == 0 else None

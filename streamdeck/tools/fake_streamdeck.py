@@ -30,11 +30,17 @@ SNAPSHOT = {"sessions": [
     {"id": "local_archived", "title": "Old", "state": "waiting", "source": "desktop", "archived": True},
 ]}
 hub_on = True
+hub_path = "/api/sessions"  # an older hub has only /api/snapshot
+asked = []
 
 
 class Hub(BaseHTTPRequestHandler):
     def do_GET(self):
-        if not hub_on or self.path != "/api/snapshot":
+        asked.append(self.path)
+        if not hub_on:
+            self.send_error(503)
+            return
+        if self.path != hub_path:
             self.send_error(404)
             return
         body = json.dumps(SNAPSHOT).encode()
@@ -75,8 +81,10 @@ def key(context, action, row, col):
                        "payload": {"coordinates": {"row": row, "column": col}, "settings": {}}})
 
 
-def main(node):
-    global hub_on
+def main(node, old_hub=False):
+    global hub_on, hub_path
+    hub_on, hub_path = True, "/api/snapshot" if old_hub else "/api/sessions"
+    asked.clear()
     hub = ThreadingHTTPServer(("127.0.0.1", 0), Hub)
     threading.Thread(target=hub.serve_forever, daemon=True).start()
     srv = socket.socket()
@@ -147,11 +155,17 @@ def main(node):
     opened = [l for l in proc.stdout.read().splitlines() if l.startswith("OPEN ")]
     print("\n".join(opened))
     hub_port = hub.server_address[1]
-    assert opened == ["OPEN claude://code/continue?session=local_wait_old",
+    assert opened == ["OPEN claude://claude.ai/epitaxy/local_wait_old",
                       f"OPEN http://127.0.0.1:{hub_port}/",
                       "OPEN claude://code/needs-input"], opened
-    print("ALL GOOD")
+    if old_hub:
+        assert asked[:2] == ["/api/sessions", "/api/snapshot"] and set(asked[2:]) == {"/api/snapshot"}, asked
+    else:
+        assert set(asked) == {"/api/sessions"}, asked
+    print("ALL GOOD" + (" (older hub)" if old_hub else ""))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "node")
+    node = sys.argv[1] if len(sys.argv) > 1 else "node"
+    main(node)
+    main(node, old_hub=True)

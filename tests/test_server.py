@@ -43,6 +43,15 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.get("/")[0], 200)
         self.assertEqual(self.get("/api/snapshot", host=f"localhost:{self.port}")[0], 200)
 
+    def test_light_sessions_endpoint(self):
+        import json
+
+        status, _, body = self.get("/api/sessions")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(set(data), {"generated_at", "sessions", "waiting"})
+        self.assertEqual(self.get("/api/sessions", host=f"evil.example:{self.port}")[0], 403)
+
     def test_other_host_names_are_refused(self):
         # DNS rebinding: a site pointing its own name at 127.0.0.1.
         self.assertEqual(self.get("/api/snapshot", host=f"evil.example:{self.port}")[0], 403)

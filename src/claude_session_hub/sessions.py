@@ -792,6 +792,24 @@ def sort_sessions(items: Iterable[Session]) -> list:
     return sorted(items, key=lambda s: (STATE_ORDER.get(s.state, 9), -s.last_activity))
 
 
+LIGHT_FIELDS = ("id", "title", "state", "source", "archived", "last_activity", "waiting_since")
+
+
+def light_snapshot(include_archived: bool = False) -> dict:
+    """Only what a small client (the Stream Deck plugin) needs: no tokens, limits or notes.
+
+    Much cheaper than snapshot(), so it can be asked for every few seconds.
+    """
+    everything = load_all_sessions(include_archived=True)
+    sessions = [x for x in everything if include_archived or not x.archived]
+    link_sessions(sessions)
+    return {
+        "generated_at": time.time(),
+        "sessions": [{k: getattr(x, k) for k in LIGHT_FIELDS} for x in sessions],
+        "waiting": [x.id for x in sessions if x.state == "waiting"],
+    }
+
+
 def snapshot(include_archived: bool = False, usage_index=None) -> dict:
     """Everything the page needs, as plain JSON."""
     everything = load_all_sessions(include_archived=True)
