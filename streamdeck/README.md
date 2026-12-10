@@ -11,7 +11,7 @@ The plugin asks the hub for a small list of sessions (`/api/sessions`) every 5 s
 
 ## Install
 
-1. Install and start claude-session-hub 0.1.7 or newer on the same computer (it must stay on):
+1. Install and start claude-session-hub 0.1.8 or newer on the same computer (it must stay on):
    `pip install -U claude-session-hub`, then `claude-session-hub --autostart`.
    (An older hub works too, but the plugin then asks for the full page data every 5 s, which costs more CPU.)
 2. Download `io.github.lolloi.sessionhub.streamDeckPlugin` from the latest `streamdeck-v…` release
