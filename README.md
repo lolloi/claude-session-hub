@@ -43,6 +43,20 @@ claude-session-hub          # or: claude-session-hub --demo
 It works with sessions in the **Claude desktop app** (Code tab) and with sessions started with
 **`claude` in a terminal**.
 
+## Why not just the Claude app?
+
+The app lists your sessions one by one. The hub puts them side by side and adds what the list
+does not give you in one look:
+
+- the sessions **waiting for an answer on top, longest wait first**, with the question in their
+  own words;
+- a session whose background tests or build are still running shown as **not done yet**;
+- **terminal sessions next to desktop ones**;
+- for each session: **tokens, its share of this week's work, the commits it landed on main and
+  its handoff note**.
+
+It does not replace the app: **Open ↗** takes you back to the session there.
+
 ## Run it
 
 Needs Python 3.9 or newer and git 2.31 or newer. No other dependencies.
@@ -158,7 +172,7 @@ without showing up here.
   Terminal sessions rely on Claude Code transcripts and its running-session files.
   The Open ↗ button uses the same `claude://` link the app gives out for a session, which is not
   documented either.
-- If something looks wrong, please open an issue with what the page showed and what you expected.
+- If something looks wrong, please [open an issue](https://github.com/lolloi/claude-session-hub/issues/new/choose) with what the page showed and what you expected. See [CONTRIBUTING](CONTRIBUTING.md) to help.
 
 ## Development
 

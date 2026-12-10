@@ -1,0 +1,42 @@
+name: Something looks wrong
+description: A session shows the wrong state, a number looks off, or the page does not start.
+labels: [bug]
+body:
+  - type: textarea
+    id: saw
+    attributes:
+      label: What the page showed
+      description: A screenshot helps a lot. Blur anything private (session names, folders, questions).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where the session runs
+      options:
+        - Claude desktop app (Code tab)
+        - claude in a terminal
+        - Both / not sure
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: "macOS 15, Python 3.12, claude-session-hub 0.1.6 (claude-session-hub --version)"
+    validations:
+      required: true
+  - type: textarea
+    id: json
+    attributes:
+      label: Snapshot (optional)
+      description: |
+        Output of `claude-session-hub --json` for the session in question. It contains your session
+        names, folders and last words: remove anything you do not want to share.
+      render: json
