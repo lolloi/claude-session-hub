@@ -27,7 +27,9 @@ A hub on another port is not supported yet.
 
 ## Status
 
-New and **not yet tried on a real Stream Deck**. If something looks wrong, please open an issue with a photo of the keys.
+New and **not yet tried on a real Stream Deck**. Checked so far: the fake Stream Deck test below (key colours, order,
+long titles, "Hub off", the links a press opens) with Node.js 20 on macOS, and the session link opening the right session
+in the Claude app. If something looks wrong on a real one, please open an issue with a photo of the keys.
 
 ## Build
 
