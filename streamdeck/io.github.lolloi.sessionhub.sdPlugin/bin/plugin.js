@@ -275,7 +275,8 @@ function openUrl(url) {
     return;
   }
   if (process.platform === "win32") {
-    execFile("cmd.exe", ["/c", "start", "", url], { windowsHide: true }, () => {});
+    // Windows' own link opener: no cmd window, and the URL is never read by a shell.
+    execFile("rundll32.exe", ["url.dll,FileProtocolHandler", url], { windowsHide: true }, () => {});
   } else if (process.platform === "darwin") {
     execFile("open", [url], () => {});
   } else {

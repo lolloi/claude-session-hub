@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from urllib.parse import parse_qs, urlparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -100,6 +101,25 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
+def lower_priority() -> None:
+    """The hub is a background helper: let everything else on the computer go first.
+
+    Matters most for the first scan, which reads every transcript once. The git
+    commands it starts inherit the lower priority too.
+    """
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            below_normal = 0x4000  # BELOW_NORMAL_PRIORITY_CLASS
+            kernel32 = ctypes.windll.kernel32
+            kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), below_normal)
+        else:
+            os.nice(5)
+    except Exception:  # never stop the hub over this
+        pass
+
+
 def serve(port: int, include_archived: bool = False, scan: bool = True) -> ThreadingHTTPServer:
     handler = partial(Handler, directory=str(STATIC))
     Handler.include_archived = include_archived
@@ -107,5 +127,6 @@ def serve(port: int, include_archived: bool = False, scan: bool = True) -> Threa
 
     Handler.usage_index = UsageIndex(cache=cache_file())
     if scan:
+        lower_priority()
         Scanner(Handler.usage_index).start()
     return ThreadingHTTPServer(("127.0.0.1", port), handler)

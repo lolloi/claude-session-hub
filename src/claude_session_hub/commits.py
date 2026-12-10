@@ -10,7 +10,9 @@ rebased before they reach ``main`` (new hash, same subject). So:
    ``git commit`` there shortly before (from the transcripts);
 2. the commits on ``main`` are matched to those by subject line.
 
-Only ``git`` read commands are run; nothing is written.
+Only ``git`` read commands are run; nothing is written. They run only when a git file
+changed (a commit, a merge…) or every ``FULL_EVERY_S`` at most: on Windows starting a
+program is slow, and the hub refreshes every 30 s.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ from typing import Dict, Iterable, List, Optional, Tuple
 DAYS = 14
 MATCH_WINDOW_S = 20 * 60   # a commit up to 20 min after `git commit` was started (hooks, tests...)
 REFLOG_KINDS = ("commit:", "commit (amend):", "commit (initial):")
+FULL_EVERY_S = 10 * 60     # recount with git at least this often, even when no git file changed
+REPO_TTL_S = 10 * 60       # how long "which repository is this folder in" is remembered
 
 
 # On Windows the hub runs in the background with pythonw (no console), so every git call
@@ -41,10 +45,48 @@ def git(args: List[str], cwd: str, timeout: float = 10.0) -> Optional[str]:
     return out.stdout if out.returncode == 0 else None
 
 
+_repo_cache: Dict[str, Tuple[float, Optional[Tuple[str, str]]]] = {}
+
+
 def repo_of(folder: str) -> Optional[Tuple[str, str]]:
-    """(main checkout path, common git dir) of the repository containing ``folder``."""
+    """(main checkout path, common git dir) of the repository containing ``folder``.
+
+    Remembered for ``REPO_TTL_S``: it is one git call per session folder otherwise.
+    """
     if not folder or not os.path.isdir(folder):
         return None
+    now = time.time()
+    hit = _repo_cache.get(folder)
+    if hit and now - hit[0] < REPO_TTL_S:
+        return hit[1]
+    found = _repo_of(folder)
+    _repo_cache[folder] = (now, found)
+    return found
+
+
+def git_state(common: str) -> tuple:
+    """Size and time of the files git changes on a commit, merge or new worktree: no git call."""
+    paths = [os.path.join(common, "logs", "HEAD"), os.path.join(common, "packed-refs")]
+    # every worktree's own reflog: .git/worktrees/<name>/logs/HEAD
+    try:
+        names = os.listdir(os.path.join(common, "worktrees"))
+    except OSError:
+        names = []
+    paths.extend(os.path.join(common, "worktrees", n, "logs", "HEAD") for n in names)
+    # branch reflogs (main moves on a merge or pull): .git/logs/refs/heads/**
+    for dirpath, _dirs, files in os.walk(os.path.join(common, "logs", "refs", "heads")):
+        paths.extend(os.path.join(dirpath, f) for f in files)
+    out = []
+    for path in sorted(paths):
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        out.append((path, st.st_size, st.st_mtime_ns))
+    return tuple(out)
+
+
+def _repo_of(folder: str) -> Optional[Tuple[str, str]]:
     out = git(["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"], folder)
     if not out:
         return None
@@ -123,6 +165,8 @@ class CommitIndex:
     def __init__(self, clock=time.time):
         self.clock = clock
         self.result: dict = {"repos": [], "per_session": {}, "today": {}, "unmatched_today": 0}
+        self._last_state = None
+        self._last_full = 0.0
 
     def refresh(self, sessions: Iterable, commit_calls: Dict[str, List[Tuple[float, str]]]) -> dict:
         """``sessions``: objects with ``id`` and ``folder``.
@@ -136,6 +180,12 @@ class CommitIndex:
             r = repo_of(s.folder)
             if r:
                 repos[r[0]] = r[1]
+        state = (today, tuple(sorted((s.id, s.folder) for s in sessions)),
+                 tuple(sorted((k, len(v)) for k, v in commit_calls.items())),
+                 tuple(git_state(c) for _, c in sorted(repos.items())))
+        if state == self._last_state and now - self._last_full < FULL_EVERY_S:
+            return self.result  # nothing changed in git: no need to start git again
+        self._last_state, self._last_full = state, now
 
         per_session: Dict[str, dict] = {}
         today_counts: Dict[str, int] = {}

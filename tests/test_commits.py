@@ -45,7 +45,57 @@ class CommitTests(unittest.TestCase):
         run("worktree", "add", "-q", "-b", "feat-b", self.wt_b, cwd=self.repo)
 
     def tearDown(self):
+        from claude_session_hub import commits
+
+        commits._repo_cache.clear()
         self.tmp.cleanup()
+
+    def test_git_runs_again_only_when_something_changed(self):
+        from claude_session_hub import commits
+
+        calls = []
+        real = commits.git
+
+        def counting(args, cwd, timeout=10.0):
+            calls.append(args[0])
+            return real(args, cwd, timeout)
+
+        commits.git = counting
+        try:
+            sessions = [Sess("A", self.wt_a), Sess("B", self.wt_b)]
+            index = CommitIndex()
+            index.refresh(sessions, {})
+            self.assertTrue(calls)
+            calls.clear()
+            index.refresh(sessions, {})
+            self.assertEqual(calls, [], "nothing changed: git must not run")
+            commit(self.wt_a, "z.txt", "Add the legend")
+            run("merge", "-q", "--ff-only", "feat-a", cwd=self.repo)
+            res = index.refresh(sessions, {})
+            self.assertIn("log", calls, "a commit and a merge changed git files: recount")
+            self.assertEqual(res["per_session"]["A"]["today"], 1)
+        finally:
+            commits.git = real
+            commits._repo_cache.clear()
+
+    def test_git_opens_no_console_window_on_windows(self):
+        import subprocess as sp
+
+        from claude_session_hub import commits
+
+        seen = {}
+        real = sp.run
+
+        def fake(*args, **kwargs):
+            seen.update(kwargs)
+            return real(*args, **{k: v for k, v in kwargs.items() if k != "creationflags"})
+
+        commits.subprocess.run = fake
+        try:
+            commits.git(["--version"], self.repo)
+        finally:
+            commits.subprocess.run = real
+        self.assertEqual(seen.get("creationflags"), getattr(sp, "CREATE_NO_WINDOW", 0))
 
     def test_rebased_commits_are_matched_by_subject(self):
         commit(self.wt_a, "x.txt", "Add the chart")
