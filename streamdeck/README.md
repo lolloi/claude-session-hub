@@ -1,0 +1,43 @@
+# Claude Session Hub for Stream Deck
+
+Your Claude Code sessions on Stream Deck keys:
+
+- **Session** key: one session per key. Yellow = waiting for you, blue = working, green = done.
+  Press it to open that session in the Claude app.
+- **Waiting for you** key: how many sessions are waiting. Press it to open the Claude app's list of waiting sessions.
+
+Read-only, like the hub page: a key press only opens a session, it never answers or stops one.
+
+## Install
+
+1. Install and start claude-session-hub on the same computer (it must stay on):
+   `pip install claude-session-hub`, then `claude-session-hub --autostart`.
+2. Double-click `io.github.lolloi.sessionhub.streamDeckPlugin` (from the release, or build it below).
+   The Stream Deck app installs it.
+3. In the Stream Deck app, find **Claude Session Hub** in the action list and drag
+   **Session** onto as many keys as you like, and **Waiting for you** onto one key.
+
+Session keys are filled in reading order (row by row): the session waiting longest goes on the first key,
+then the other waiting ones, then working, then done. An empty key shows "—".
+
+Sessions started with `claude` in a terminal cannot be opened by a link: pressing their key opens the hub page.
+
+"Hub off" on the keys means the plugin cannot reach http://127.0.0.1:4777. Start claude-session-hub.
+A hub on another port is not supported yet.
+
+## Status
+
+New and **not yet tried on a real Stream Deck**. If something looks wrong, please open an issue with a photo of the keys.
+
+## Build
+
+```bash
+python3 streamdeck/tools/make_icons.py
+python3 streamdeck/tools/pack.py
+```
+
+Test without a Stream Deck (needs Node.js 20 or newer):
+
+```bash
+python3 streamdeck/tools/fake_streamdeck.py node
+```

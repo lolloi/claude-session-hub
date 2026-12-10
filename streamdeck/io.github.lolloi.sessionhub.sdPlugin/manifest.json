@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "io.github.lolloi.sessionhub",
+  "Name": "Claude Session Hub",
+  "Version": "0.1.0.0",
+  "Author": "lolloi",
+  "Description": "See which Claude Code session is waiting for you, and open it with one press. Needs claude-session-hub running on this computer.",
+  "URL": "https://github.com/lolloi/claude-session-hub",
+  "Icon": "imgs/plugin",
+  "Category": "Claude Session Hub",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.5" },
+  "OS": [
+    { "Platform": "mac", "MinimumVersion": "12" },
+    { "Platform": "windows", "MinimumVersion": "10" }
+  ],
+  "Nodejs": { "Version": "20", "Debug": "disabled" },
+  "Actions": [
+    {
+      "UUID": "io.github.lolloi.sessionhub.session",
+      "Name": "Session",
+      "Tooltip": "One Claude Code session: yellow = waiting for you, blue = working, green = done. Press to open it. Keys are filled in reading order, waiting sessions first.",
+      "Icon": "imgs/session",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "imgs/session-key", "ShowTitle": false }]
+    },
+    {
+      "UUID": "io.github.lolloi.sessionhub.waiting",
+      "Name": "Waiting for you",
+      "Tooltip": "How many sessions are waiting for you. Press to open the Claude app's list of waiting sessions.",
+      "Icon": "imgs/waiting",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "imgs/waiting-key", "ShowTitle": false }]
+    }
+  ]
+}
