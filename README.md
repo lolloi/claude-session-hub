@@ -29,6 +29,11 @@ claude-session-hub          # or: claude-session-hub --demo
 - **Who is waiting for you**, on top, longest wait first, with the question in the session's own
   words, and a notification if you want one. If a session tells you to answer in another session's window,
   the card says so.
+- **A pin 📌** keeps one session on top until you unpin it: for the answer that unblocks the most
+  work, when longest wait first is not the right order.
+- **Filter, group, compact**: type to keep only the sessions whose name, folder or branch match
+  (press `/`), group them by project (worktrees of the same repository together), or switch to a
+  one-line-per-session list.
 - **What each session is doing**: working, running checks in the background (tests, a build),
   or done.
 - **Open ↗ on every card** takes you to that session in the Claude app (and so does a click on a
