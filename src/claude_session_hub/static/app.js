@@ -261,6 +261,27 @@ function openButton(s) {
 // Who has waited longest goes first: that is the one to answer before the others.
 const waitedSince = (s) => s.waiting_since || s.last_activity || 0;
 
+// Unless the person pinned a session: one answer can unblock several others, and only they know which.
+// Pinned sessions go first, in the waiting box and in the cards, until they are unpinned.
+let pinned = new Set(JSON.parse(localStorage.getItem("hub-pinned") || "[]"));
+const pinFirst = (list) => [...list.filter((s) => pinned.has(s.id)), ...list.filter((s) => !pinned.has(s.id))];
+
+function pinButton(s) {
+  const on = pinned.has(s.id);
+  const b = el("button", "pin" + (on ? " on" : ""), "\u{1F4CC}");
+  b.type = "button";
+  b.setAttribute("aria-pressed", String(on));
+  b.setAttribute("aria-label", on ? "Unpin" : "Pin to the top");
+  b.title = on ? "Pinned: it stays at the top. Click to unpin." : "Pin to the top, for the answer that unblocks the most work";
+  b.addEventListener("click", () => {
+    if (pinned.has(s.id)) pinned.delete(s.id); else pinned.add(s.id);
+    localStorage.setItem("hub-pinned", JSON.stringify([...pinned]));
+    renderAlert(lastSessions);
+    renderCards(lastSessions);
+  });
+  return b;
+}
+
 function renderBlocked(data) {
   const folders = data.blocked_folders || [];
   const box = document.getElementById("blocked");
@@ -275,14 +296,16 @@ function renderAlert(sessions) {
     .filter((s) => s.state === "waiting")
     .sort((a, b) => waitedSince(a) - waitedSince(b));
   const box = document.getElementById("alert");
+  const ordered = pinFirst(waiting);
   box.hidden = waiting.length === 0;
   if (!waiting.length) return;
   document.getElementById("alert-title").textContent =
     waiting.length === 1 ? "1 session is waiting for you" : `${waiting.length} sessions are waiting for you`;
   const ul = document.getElementById("alert-list");
   ul.replaceChildren(
-    ...waiting.map((s) => {
+    ...ordered.map((s) => {
       const li = el("li");
+      if (pinned.has(s.id)) li.append(el("span", "pinmark", "\u{1F4CC} "));
       const url = openLink(s);
       const what = el(url ? "a" : "span", url ? "alert-link" : "", `${s.title} — «${s.needs}»`);
       if (url) { what.href = url; what.title = "Open this session in the Claude app"; }
@@ -375,6 +398,7 @@ function fill(container, sessions) {
 
 function renderCards(sessions) {
   lastSessions = sessions;
+  sessions = pinFirst(sessions);
   const cutoff = Date.now() / 1000 - OLDER_DAYS * 86400;
   const isOld = (s) => s.state === "idle" && s.last_activity < cutoff;
   const shown = sessions.filter((s) => matches(s, view.filter));
@@ -411,7 +435,9 @@ function srow(s) {
   const path = el("span", "path", shortPath(s.folder));
   path.title = (s.folder || "") + (s.branch && s.branch !== "HEAD" ? " · " + s.branch : "");
   r.append(path);
+  r.append(pinButton(s));
   r.append(openButton(s) || el("span"));
+  if (pinned.has(s.id)) r.classList.add("pinned");
   return r;
 }
 
@@ -427,9 +453,11 @@ function card(s) {
       }
       const label = s.state === "idle" ? `Done · ${ago(s.last_activity)}` : STATE_LABEL[s.state];
       top.append(el("span", `pill p-${s.state}`, label));
+      top.append(pinButton(s));
       const open = openButton(s);
       if (open) top.append(open);
       c.append(top);
+      if (pinned.has(s.id)) c.classList.add("pinned");
       // In its own words when the turn is over; the app's short summary stays as a tooltip.
       const own = s.state !== "working" && s.said_first;
       const doing = el("div", "doing", own ? s.said_first : s.doing);
@@ -512,6 +540,11 @@ async function refresh() {
     const res = await fetch("/api/snapshot", { cache: "no-store" });
     const data = await res.json();
     const sessions = data.sessions;
+    const ids = new Set(sessions.map((s) => s.id));
+    if ([...pinned].some((id) => !ids.has(id))) {
+      pinned = new Set([...pinned].filter((id) => ids.has(id)));
+      localStorage.setItem("hub-pinned", JSON.stringify([...pinned]));
+    }
     const active = sessions.filter((s) => s.state === "working" || s.state === "background").length;
     document.getElementById("sub").textContent =
       `${sessions.length} sessions · ${active} active · read-only, local, free`;

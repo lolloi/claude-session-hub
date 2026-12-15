@@ -130,7 +130,7 @@ code{white-space:nowrap}
 .group:first-child{margin-top:0}
 #groups>.cards+.group,#groups>.srows+.group{margin-top:22px}
 .srows{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.srow{display:grid;grid-template-columns:140px minmax(100px,220px) minmax(0,1fr) minmax(0,170px) auto;gap:12px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);min-width:0}
+.srow{display:grid;grid-template-columns:140px minmax(100px,220px) minmax(0,1fr) minmax(0,170px) auto auto;gap:12px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);min-width:0}
 .srow:last-child{border-bottom:0}
 .srow.waiting{box-shadow:inset 3px 0 0 var(--amber)}
 .srow .pill{margin-left:0;justify-self:start;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -141,5 +141,13 @@ code{white-space:nowrap}
 .srow.waiting .open{background:var(--amber);border-color:var(--amber);color:#1a1206}
 .older .srow{opacity:.75}
 main{container-type:inline-size}
-@container (max-width:700px){.srow{grid-template-columns:140px minmax(90px,180px) minmax(0,1fr) auto}.srow .path{display:none}}
-@container (max-width:460px){.srow{grid-template-columns:auto minmax(0,1fr) auto}.srow .line{display:none}}
+@container (max-width:700px){.srow{grid-template-columns:140px minmax(90px,180px) minmax(0,1fr) auto auto}.srow .path{display:none}}
+@container (max-width:460px){.srow{grid-template-columns:auto minmax(0,1fr) auto auto}.srow .line{display:none}}
+.pin{background:none;border:0;padding:0 2px;font-size:13px;line-height:1;cursor:pointer;opacity:0;filter:grayscale(1);transition:opacity .15s;flex:none}
+.card:hover .pin,.srow:hover .pin,.pin:focus-visible{opacity:.45}
+.pin:hover{opacity:.9 !important}
+.pin.on{opacity:1 !important;filter:none}
+.card.pinned{border-color:color-mix(in srgb,var(--blue) 50%,var(--line))}
+.card.waiting.pinned{border-color:color-mix(in srgb,var(--amber) 75%,transparent)}
+.srow.pinned{background:color-mix(in srgb,var(--blue) 6%,transparent)}
+@media (hover:none){.pin{opacity:.45}}
