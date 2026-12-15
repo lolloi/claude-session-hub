@@ -320,18 +320,99 @@ window.addEventListener("resize", () => {
   restackTimer = setTimeout(() => document.querySelectorAll(".cards").forEach((g) => stack(g)), 150);
 });
 
+// What the person chose above the cards: kept while the page refreshes itself every few seconds.
+const view = {
+  filter: "",
+  group: localStorage.getItem("hub-group") === "1",
+  mode: localStorage.getItem("hub-view") === "list" ? "list" : "cards",
+};
+let lastSessions = [];
+
+// Sessions in Claude's worktrees of the same repository belong to one project: the repository folder.
+function projectOf(folder) {
+  const root = (folder || "").replace(/[\/\\]\.claude[\/\\]worktrees[\/\\].*$/, "").replace(/[\/\\]+$/, "");
+  return { key: root, name: root.split(/[\/\\]/).filter(Boolean).pop() || "No folder" };
+}
+
+// Every word typed must appear in the title, the folder or the branch, in any order.
+function matches(s, q) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = [s.title, s.folder, shortPath(s.folder), s.branch].join(" ").toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+// Groups keep the order of their first session, so the project that needs you most comes first.
+function groupsOf(sessions) {
+  if (!view.group) return [{ name: "", list: sessions }];
+  const byKey = new Map();
+  for (const s of sessions) {
+    const p = projectOf(s.folder);
+    if (!byKey.has(p.key)) byKey.set(p.key, { name: p.name, path: p.key, list: [] });
+    byKey.get(p.key).list.push(s);
+  }
+  return [...byKey.values()];
+}
+
+function fill(container, sessions) {
+  const blocks = groupsOf(sessions).map((g) => {
+    const grid = el("div", view.mode === "list" ? "srows" : "cards");
+    return { g, grid };
+  });
+  container.replaceChildren(...blocks.flatMap(({ g, grid }) => {
+    if (!g.name) return [grid];
+    const h = el("h2", "group", g.name);
+    h.append(el("span", "muted", " · " + g.list.length));
+    h.title = shortPath(g.path);
+    return [h, grid];
+  }));
+  // Cards are stacked once the grid is on the page: the number of columns depends on its width.
+  for (const { g, grid } of blocks) {
+    if (view.mode === "list") grid.replaceChildren(...g.list.map(srow));
+    else stack(grid, g.list.map(card));
+  }
+}
+
 function renderCards(sessions) {
+  lastSessions = sessions;
   const cutoff = Date.now() / 1000 - OLDER_DAYS * 86400;
   const isOld = (s) => s.state === "idle" && s.last_activity < cutoff;
-  const recent = sessions.filter((s) => !isOld(s));
-  const older = sessions.filter(isOld);
-  stack(document.getElementById("cards"), recent.map(card));
-  stack(document.getElementById("older-cards"), older.map(card));
+  const shown = sessions.filter((s) => matches(s, view.filter));
+  const recent = shown.filter((s) => !isOld(s));
+  const older = shown.filter(isOld);
+  fill(document.getElementById("groups"), recent);
+  fill(document.getElementById("older-groups"), older);
   const box = document.getElementById("older");
   box.hidden = older.length === 0;
   document.getElementById("older-title").textContent =
     "Older sessions (" + older.length + ") · idle for more than " + OLDER_DAYS + " days";
+  const nomatch = document.getElementById("nomatch");
+  nomatch.hidden = !view.filter.trim() || !sessions.length;
+  nomatch.textContent = shown.length
+    ? "Showing " + shown.length + " of " + sessions.length + " sessions."
+    : "No session matches \u00ab" + view.filter.trim() + "\u00bb. Sessions waiting for you stay in the box above.";
   document.getElementById("empty").hidden = sessions.length > 0;
+}
+
+// The compact view: one line per session, with what matters most in the same place on every line.
+function srow(s) {
+  const r = el("div", `srow ${s.state}`);
+  const label = s.state === "idle" ? `Done · ${ago(s.last_activity)}` : STATE_LABEL[s.state];
+  r.append(el("span", `pill p-${s.state}`, label));
+  const name = el("span", "name", s.title);
+  name.title = s.title + (s.model ? " · " + MODEL_LABEL(s.model) : "") + (s.source === "terminal" ? " · Terminal" : "");
+  r.append(name);
+  const own = s.state !== "working" && s.said_first;
+  const waiting = s.state === "waiting" && s.needs;
+  const text = waiting ? "Needs you: " + s.needs : (own ? s.said_first : s.doing) || "";
+  const line = el("span", waiting ? "line needs" : "line", text);
+  line.title = text;
+  r.append(line);
+  const path = el("span", "path", shortPath(s.folder));
+  path.title = (s.folder || "") + (s.branch && s.branch !== "HEAD" ? " · " + s.branch : "");
+  r.append(path);
+  r.append(openButton(s) || el("span"));
+  return r;
 }
 
 function card(s) {
@@ -465,8 +546,39 @@ const olderBox = document.getElementById("older");
 olderBox.open = localStorage.getItem("hub-older-open") === "1";
 olderBox.addEventListener("toggle", () => {
   localStorage.setItem("hub-older-open", olderBox.open ? "1" : "0");
-  if (olderBox.open) stack(document.getElementById("older-cards"));  // it had no width while closed
+  if (olderBox.open) olderBox.querySelectorAll(".cards").forEach((g) => stack(g));  // they had no width while closed
 });
+
+const filterBox = document.getElementById("filter");
+filterBox.addEventListener("input", () => { view.filter = filterBox.value; renderCards(lastSessions); });
+filterBox.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { filterBox.value = ""; view.filter = ""; renderCards(lastSessions); filterBox.blur(); }
+});
+// "/" jumps to the filter, as on many sites, unless the person is already typing somewhere.
+document.addEventListener("keydown", (e) => {
+  const typing = e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
+  if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); filterBox.focus(); }
+});
+
+const groupBox = document.getElementById("group");
+groupBox.checked = view.group;
+groupBox.addEventListener("change", () => {
+  view.group = groupBox.checked;
+  localStorage.setItem("hub-group", view.group ? "1" : "0");
+  renderCards(lastSessions);
+});
+
+const viewButtons = document.querySelectorAll(".seg button");
+function showView() {
+  viewButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view.mode)));
+}
+viewButtons.forEach((b) => b.addEventListener("click", () => {
+  view.mode = b.dataset.view;
+  localStorage.setItem("hub-view", view.mode);
+  showView();
+  renderCards(lastSessions);
+}));
+showView();
 
 document.getElementById("note-close").addEventListener("click", () => document.getElementById("note-dialog").close());
 

@@ -37,10 +37,19 @@
 
 <div class="layout">
 <main>
-  <div class="cards" id="cards"></div>
+  <div class="tools">
+    <input type="search" id="filter" placeholder="Filter by name, folder or branch" aria-label="Filter sessions" autocomplete="off" spellcheck="false">
+    <label class="toggle"><input type="checkbox" id="group"> Group by project</label>
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" data-view="cards" aria-pressed="true">Cards</button>
+      <button type="button" data-view="list" aria-pressed="false">Compact</button>
+    </div>
+  </div>
+  <p class="fine nomatch" id="nomatch" hidden></p>
+  <div id="groups"></div>
   <details class="older" id="older" hidden>
     <summary id="older-title"></summary>
-    <div class="cards" id="older-cards"></div>
+    <div id="older-groups"></div>
   </details>
   <p class="empty" id="empty" hidden>
     No Claude Code sessions found yet. Start one in the Claude desktop app (Code tab) or with <code>claude</code> in a terminal, and it will show up here. To see what the page looks like first, run <code>claude-session-hub --demo</code>.
